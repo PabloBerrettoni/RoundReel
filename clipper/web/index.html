@@ -24,7 +24,7 @@
           <span class="status-text" id="statusText">Iniciando…</span>
         </div>
         <div class="conns" id="conns"></div>
-        <button class="icon-btn" id="btnSettings" title="Configuración · límite de espacio para los clips" aria-label="Configuración">
+        <button class="icon-btn" id="btnSettings" title="Configuración · micrófono y límite de espacio para los clips" aria-label="Configuración">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg>
         </button>
       </header>
@@ -186,9 +186,19 @@
           <div class="confirm-icon" aria-hidden="true">⚙️</div>
           <div class="modal-titles">
             <div class="modal-title">Configuración</div>
-            <div class="modal-sub">Límite de espacio para los clips</div>
+            <div class="modal-sub">Micrófono y límite de espacio para los clips</div>
           </div>
           <button class="close-btn" id="setClose" title="Cerrar (Esc)">✕</button>
+        </div>
+        <div class="mic-block">
+          <div class="pub-label-row">
+            <span class="pub-label">Micrófono para los clips</span>
+            <button class="ghost mic-refresh" id="setMicRefresh" type="button" title="Volver a buscar micrófonos conectados">↻ Actualizar</button>
+          </div>
+          <select id="setMic" class="mic-select" aria-label="Micrófono para los clips">
+            <option value="default">Micrófono predeterminado de Windows</option>
+          </select>
+          <div class="quota-hint" id="setMicHint">Se usa para tu voz en los clips. Elegí el micrófono que usás y guardá; si OBS está abierto, cerralo y reabrí RoundReel para aplicar el cambio.</div>
         </div>
         <div class="quota-head">
           <span class="pub-label">Uso actual de la carpeta de clips</span>

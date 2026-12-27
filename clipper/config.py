@@ -91,6 +91,8 @@ DEFAULTS: dict[str, Any] = {
         "exe": r"C:\Program Files\obs-studio\bin\64bit\obs64.exe",
         "profile": "RoundReel",
         "collection": "RoundReel",
+        # "default" = Windows default microphone; or a WASAPI endpoint id from Settings.
+        "mic_device_id": "default",
         "ws_host": "127.0.0.1",
         "ws_port": 4455,
         "close_after_session": True,
@@ -142,11 +144,12 @@ DEFAULTS: dict[str, Any] = {
         "music_gain_db": -14.0,
     },
     "ai": {
-        # Optional OpenAI-compatible endpoint used for the "Generar título con IA" button.
-        # Leave api_key empty to use the built-in Argentinian Spanish title generator.
+        # Optional OpenAI-compatible endpoint used by the "Generar título con IA" button.
+        # Leave api_key/api_base empty to use the built-in Argentinian Spanish title generator
+        # (or set ROUNDREEL_AI_KEY and configure api_base/model in config.toml).
         "api_key": "",
-        "api_base": "https://opencode.ai/inference/go/v1",
-        "model": "gpt-5.6-luna",
+        "api_base": "",
+        "model": "",
         "timeout": 25,
     },
     "instagram": {

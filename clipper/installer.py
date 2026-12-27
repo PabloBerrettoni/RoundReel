@@ -251,10 +251,27 @@ def auto_prepare(cfg: Config) -> dict:
         scene_json = base / "scenes" / f"{collection}.json"
         ws = obs_config.read_obs_ws_config()
         ws_ok = bool(ws.get("server_enabled"))
+        want_mic = obs_config.resolve_mic_device_id(cfg)
+
+        def _scene_mic_id() -> str | None:
+            try:
+                data = json.loads(scene_json.read_text(encoding="utf-8"))
+                for src in data.get("sources") or []:
+                    if src.get("id") == "wasapi_input_capture" or src.get("name") == "Microphone":
+                        return str((src.get("settings") or {}).get("device_id") or "")
+            except Exception:
+                pass
+            return None
+
         if is_process_running("obs64.exe"):
-            if prof_ini.exists() and scene_json.exists() and ws_ok:
+            mic_stale = scene_json.exists() and _scene_mic_id() != want_mic
+            if prof_ini.exists() and scene_json.exists() and ws_ok and not mic_stale:
                 result["obs_ok"] = True
                 result["messages"].append(f"OBS listo (perfil {profile})")
+            elif mic_stale and prof_ini.exists() and scene_json.exists() and ws_ok:
+                result["obs_warning"] = (
+                    "Cambiaste el micrófono: cerrá OBS y reabrí RoundReel para aplicarlo en la próxima grabación.")
+                result["warnings"].append(result["obs_warning"])
             else:
                 result["obs_warning"] = (
                     "OBS está abierto y falta configurar el perfil RoundReel. "
@@ -282,6 +299,12 @@ def auto_prepare(cfg: Config) -> dict:
                         pass
                 msgs = obs_config.install_obs_config(cfg, force=need_force)
                 result["messages"].extend(msgs)
+                # Apply the chosen microphone to the existing scene too.
+                scene_exists, mic_changed, mic_id = obs_config.sync_mic_to_scene(cfg)
+                if scene_exists and mic_changed:
+                    msg = f"Micrófono OBS: {obs_config.mic_device_name(mic_id)}"
+                    result["messages"].append(msg)
+                    log.info("auto-setup mic: %s (%s)", mic_id, msg)
                 result["obs_ok"] = True
                 log.info("auto-setup OBS: %s", "; ".join(msgs))
             except Exception as e:

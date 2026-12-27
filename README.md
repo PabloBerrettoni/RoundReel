@@ -27,7 +27,7 @@ RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier y FAC
    - **✂️ Acortar a highlights**: deja solo los segundos alrededor de cada kill, con el audio continuo entre cortes.
    - **Subir a TikTok**: abrí **TikTok Studio (PC)** para publicar desde la PC sin configurar APIs (copia el título y te muestra el archivo para arrastrarlo), o conectá la API si querés publicación directa.
    - **Subir a Instagram**: publicación directa vía API (opcional, ver [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
-   - El engranaje ⚙️ configura el límite de espacio de la carpeta de clips (se borran los más viejos automáticamente).
+   - El engranaje ⚙️ configura el **micrófono** que se usa para tu voz en los clips (por defecto, el micrófono predeterminado de Windows; si OBS está abierto, cerrá OBS y reabrí RoundReel para aplicar el cambio) y el límite de espacio de la carpeta de clips (se borran los más viejos automáticamente).
 
 ### Dónde guarda las cosas
 

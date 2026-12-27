@@ -9,7 +9,7 @@ Files written (while OBS is closed):
 Scene layout:
   - Game Capture (cs2.exe window) -> 1920x1080 @ 60 fps, stretched to fill the canvas
   - CS2 Game Audio (Application Audio Capture on cs2.exe) -> routed to Track 1 only
-  - Microphone (HyperX / existing mic, with the user's noise/compressor filters) -> Track 2 only
+  - Microphone (selectable input device, with noise/compressor/limiter filters) -> Track 2 only
   - Desktop Audio + Mic/Aux global devices disabled
 Recording: Advanced output, MKV, multiple audio tracks (3 = tracks 1+2), AMD hardware H.264 (AMF),
 CQP 20, 2 second keyframes so clips can be cut quickly.
@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import uuid
 from pathlib import Path
@@ -305,7 +306,7 @@ def _filter(name: str, filter_id: str, settings: dict, versioned_id: str | None 
 
 
 def _mic_filters() -> list:
-    """Mic processing tuned for quiet headset mics (e.g. HyperX Cloud II Wireless).
+    """Mic processing for quiet headset/desktop mics.
 
     No noise gate: a gate with a high threshold produced digital silence for soft speech
     (the mic disappeared from clips). Instead: noise suppression -> compressor with makeup
@@ -510,19 +511,123 @@ def clear_stale_sentinel() -> None:
         log.debug("sentinel cleanup: %s", e)
 
 
-def detect_mic_device_id() -> str:
-    """Reuse the mic device id from the user's existing OBS scene collection if present."""
-    scenes_dir = obs_config_dir() / "basic" / "scenes"
-    if scenes_dir.exists():
-        for f in sorted(scenes_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+MIC_DEFAULT = "default"
+_MIC_ENDPOINT_RE = re.compile(r"^\{0\.0\.\d\.\d+\}\.\{[0-9a-fA-F-]+\}$")
+
+
+def list_capture_devices() -> list[dict]:
+    """List Windows microphone endpoints (for the microphone picker in Settings).
+
+    First entry is always the Windows default microphone (OBS device_id "default").
+    Active endpoints come first; disconnected/disabled devices are labeled.
+    """
+    devices: list[dict] = [
+        {"id": MIC_DEFAULT, "name": "Micrófono predeterminado de Windows", "state": "default", "active": True}
+    ]
+    try:
+        import winreg
+        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                              r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture")
+        rows: list[tuple[int, str, str]] = []
+        i = 0
+        while True:
             try:
-                data = json.loads(f.read_text(encoding="utf-8"))
-                dev = (data.get("AuxAudioDevice1") or {}).get("settings", {}).get("device_id")
-                if dev and dev != "disabled":
-                    return dev
-            except Exception:
+                guid = winreg.EnumKey(root, i)
+                i += 1
+            except OSError:
+                break
+            try:
+                sub = winreg.OpenKey(root, guid)
+                state = int(winreg.QueryValueEx(sub, "DeviceState")[0])
+            except OSError:
                 continue
-    return "default"
+            if state not in (1, 2, 8):
+                continue
+            name = ""
+            try:
+                props = winreg.OpenKey(sub, "Properties")
+                vals: dict[str, str] = {}
+                j = 0
+                while True:
+                    try:
+                        key, val, _typ = winreg.EnumValue(props, j)
+                        j += 1
+                    except OSError:
+                        break
+                    if isinstance(val, str):
+                        vals[key.lower()] = val
+                name = (vals.get("{a45c254e-df1c-4efd-8020-67d146a850e0},14")
+                        or vals.get("{b3f8fa53-0004-438e-9003-51a46e139bfc},6") or "")
+            except OSError:
+                pass
+            rows.append((state, guid, name or "Micrófono"))
+        order = {1: 0, 2: 1, 8: 2}
+        rows.sort(key=lambda r: (order.get(r[0], 9), r[2].lower()))
+        suffix = {1: "", 2: " (deshabilitado)", 8: " (desconectado)"}
+        seen: set[str] = set()
+        for state, guid, name in rows:
+            g = guid if guid.startswith("{") else "{" + guid + "}"
+            dev_id = "{0.0.1.00000000}." + g
+            label = name + suffix.get(state, "")
+            if label in seen:
+                label += f" · {guid[:8]}"
+            seen.add(label)
+            devices.append({"id": dev_id, "name": label, "state": state, "active": state == 1})
+    except Exception as e:
+        log.debug("list_capture_devices: %s", e)
+    return devices
+
+
+def resolve_mic_device_id(cfg) -> str:
+    """Selected mic from config/overrides; defaults to the Windows default microphone."""
+    val = str(cfg.get("obs.mic_device_id", "") or "").strip()
+    if not val or val == MIC_DEFAULT:
+        return MIC_DEFAULT
+    return val if _MIC_ENDPOINT_RE.match(val) else MIC_DEFAULT
+
+
+def mic_device_name(device_id: str) -> str:
+    if device_id == MIC_DEFAULT:
+        return "Micrófono predeterminado de Windows"
+    for d in list_capture_devices():
+        if d.get("id") == device_id:
+            return str(d.get("name") or device_id)
+    return device_id
+
+
+def sync_mic_to_scene(cfg) -> tuple[bool, bool, str]:
+    """Apply obs.mic_device_id to the existing RoundReel OBS scene collection.
+
+    Returns (scene_exists, changed, mic_device_id). Call only while OBS is closed.
+    """
+    base = obs_config_dir() / "basic"
+    collection = str(cfg.get("obs.collection", "RoundReel"))
+    scene_path = base / "scenes" / f"{collection}.json"
+    want = resolve_mic_device_id(cfg)
+    if not scene_path.exists():
+        return False, False, want
+    try:
+        data = json.loads(scene_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        log.warning("sync_mic_to_scene: no se pudo leer %s: %s", scene_path, e)
+        return False, False, want
+    changed = False
+    for src in data.get("sources") or []:
+        if src.get("id") == "wasapi_input_capture" or src.get("name") == "Microphone":
+            settings = src.setdefault("settings", {})
+            if settings.get("device_id") != want:
+                settings["device_id"] = want
+                changed = True
+            if changed:
+                src["muted"] = False
+                src["enabled"] = True
+    if changed:
+        try:
+            atomic_write_text(scene_path, json.dumps(data, indent=2, ensure_ascii=False))
+        except Exception as e:
+            log.warning("sync_mic_to_scene: no se pudo guardar %s: %s", scene_path, e)
+            return False, False, want
+    return True, changed, want
 
 
 def install_obs_config(cfg, *, force: bool = False, cqp: int | None = None) -> list[str]:
@@ -550,12 +655,13 @@ def install_obs_config(cfg, *, force: bool = False, cqp: int | None = None) -> l
                       json.dumps(build_record_encoder_json(cqp=cqp_val, encoder=encoder), indent=2))
     messages.append(f"Wrote OBS profile: {prof_dir} (recording encoder: {encoder})")
 
-    mic_id = detect_mic_device_id()
+    mic_id = resolve_mic_device_id(cfg)
     scene = build_scene_collection(collection, mic_device_id=mic_id)
     scenes_dir = base / "scenes"
     scenes_dir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(scenes_dir / f"{collection}.json", json.dumps(scene, indent=2, ensure_ascii=False))
-    messages.append(f"Wrote OBS scene collection: {scenes_dir / (collection + '.json')} (mic: {mic_id})")
+    messages.append(f"Wrote OBS scene collection: {scenes_dir / (collection + '.json')} "
+                    f"(mic: {mic_device_name(mic_id)})")
     return messages
 
 

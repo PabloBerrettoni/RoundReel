@@ -468,7 +468,7 @@
       warn.classList.remove("hidden");
       warn.innerHTML = `<b>${esc(PLATFORM_LABEL[platform])} no está conectado por API.</b> ${esc(info.detail || "Falta autorizar la cuenta.")}<br>
         ${platform === "tiktok" ? "Igual podés publicar desde la PC con <b>Abrir TikTok Studio (PC)</b>." : ""}
-        Guía opcional de APIs en <b>docs/PUBLICAR.md</b> (GitHub: PabloBerrettoni/RoundReel).`;
+        Guía opcional de APIs en <b>docs/PUBLICAR.md</b> (repositorio de RoundReel en GitHub).`;
       submit.disabled = true;
     }
   }
@@ -678,6 +678,33 @@
     }
   }
 
+  async function loadMicDevices() {
+    const sel = $("#setMic");
+    if (!sel) return;
+    const previous = sel.value || "default";
+    sel.disabled = true;
+    sel.innerHTML = '<option value="default">Cargando micrófonos…</option>';
+    try {
+      const res = await api("/api/mics");
+      const devices = Array.isArray(res.devices) ? res.devices : [];
+      const cur = res.selected || "default";
+      sel.innerHTML = devices.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+      if (!devices.some((d) => d.id === cur)) {
+        sel.insertAdjacentHTML("beforeend", `<option value="${esc(cur)}">Micrófono actual (no disponible ahora)</option>`);
+      }
+      sel.value = cur;
+      if (!sel.value && previous) sel.value = previous;
+      sel.disabled = false;
+      $("#setMicHint").textContent = res.obs_running
+        ? "OBS está abierto: si cambiás el micrófono, guardá, cerrá OBS y reabrí RoundReel para aplicarlo."
+        : "Se usa para tu voz en los clips (Juego + Micrófono). Se aplica en la próxima grabación.";
+    } catch (e) {
+      sel.innerHTML = '<option value="default">Micrófono predeterminado de Windows</option>';
+      sel.disabled = false;
+      $("#setMicHint").textContent = "No se pudieron listar los micrófonos; se usa el predeterminado de Windows.";
+    }
+  }
+
   function openSettings() {
     if (S.state && S.state.quota) S.quota = S.state.quota;
     const input = $("#setLimit");
@@ -685,6 +712,7 @@
     input.value = Number.isInteger(max) ? String(max) : String(Math.round(max * 100) / 100);
     updateQuotaUI();
     $("#settingsOverlay").classList.remove("hidden");
+    loadMicDevices();
     setTimeout(() => { try { input.focus(); input.select(); } catch (e) {} }, 30);
   }
 
@@ -698,17 +726,25 @@
     if (!isFinite(v) || v < 0) { toast("Poné un número válido (0 o más)"); return; }
     const btn = $("#setSave");
     if (btn.classList.contains("busy")) return;
+    const micSel = $("#setMic");
+    const micId = (micSel && micSel.value) ? micSel.value : "default";
     btn.classList.add("busy");
     try {
-      const res = await api("/api/settings", { method: "POST", body: { max_total_gb: v } });
+      const res = await api("/api/settings", { method: "POST", body: { max_total_gb: v, mic_device_id: micId } });
       if (res.quota) { S.quota = res.quota; updateQuotaUI(); }
       closeSettings();
       S.sig = "";
-      toast(v === 0 ? "Límite desactivado: los clips no se borran por espacio"
-                    : `Límite guardado: ${v} GB · si hace falta se borran los clips más viejos`, 4200);
+      let msg = v === 0 ? "Límite desactivado: los clips no se borran por espacio"
+                        : `Límite guardado: ${v} GB · si hace falta se borran los clips más viejos`;
+      if (res.mic_needs_obs_restart) {
+        msg = "Micrófono guardado · cerrá OBS y reabrí RoundReel para aplicarlo";
+      } else if (res.mic_applied) {
+        msg += ` · Micrófono: ${res.mic_name || micId}`;
+      }
+      toast(msg, 4600);
       loadState();
     } catch (e) {
-      toast("No se pudo guardar el límite: " + e.message);
+      toast("No se pudo guardar: " + e.message);
     } finally {
       btn.classList.remove("busy");
     }
@@ -816,6 +852,7 @@
     $("#confirmOverlay").addEventListener("click", (ev) => { if (ev.target.id === "confirmOverlay") closeConfirm(); });
 
     $("#btnSettings").addEventListener("click", openSettings);
+    $("#setMicRefresh").addEventListener("click", loadMicDevices);
     $("#setClose").addEventListener("click", closeSettings);
     $("#setCancel").addEventListener("click", closeSettings);
     $("#setSave").addEventListener("click", saveSettings);

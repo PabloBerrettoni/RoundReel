@@ -17,7 +17,7 @@ VSVersionInfo(
         StringStruct('FileDescription', 'RoundReel - automatic CS2 highlights'),
         StringStruct('FileVersion', '0.2.0'),
         StringStruct('InternalName', 'RoundReel'),
-        StringStruct('LegalCopyright', 'Copyright (c) 2026 Pablo Berrettoni and RoundReel contributors'),
+        StringStruct('LegalCopyright', 'Copyright (c) 2026 RoundReel contributors'),
         StringStruct('OriginalFilename', 'RoundReel.exe'),
         StringStruct('ProductName', 'RoundReel'),
         StringStruct('ProductVersion', '0.2.0')

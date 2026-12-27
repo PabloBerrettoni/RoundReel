@@ -44,6 +44,8 @@ enabled = true
 exe = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
 profile = "RoundReel"
 collection = "RoundReel"
+# "default" = Windows default microphone; or a WASAPI endpoint id. You can pick it in the app (gear icon).
+mic_device_id = "default"
 ws_host = "127.0.0.1"
 ws_port = 4455
 close_after_session = true
@@ -94,11 +96,14 @@ music_file = ""
 music_gain_db = -14.0
 
 [ai]
-# Optional OpenAI-compatible endpoint for "Generar título con IA". Leave api_key empty to use the
-# built-in Argentinian Spanish generator (or set ROUNDREEL_AI_KEY).
+# Optional OpenAI-compatible endpoint for "Generar título con IA". Leave empty to use the built-in
+# Argentinian Spanish title generator. Example:
+#   api_base = "https://api.openai.com/v1"
+#   model = "gpt-4o-mini"
+#   api_key = ""            # or set ROUNDREEL_AI_KEY env var / put your own key here
 api_key = ""
-api_base = "https://opencode.ai/inference/go/v1"
-model = "gpt-5.6-luna"
+api_base = ""
+model = ""
 timeout = 25
 
 [instagram]

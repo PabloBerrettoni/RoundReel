@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, obs_config
 from .ai_titles import generate_title
 from .config import PROJECT_DIR, media_path
 from .media import highlight_segments, output_dims
@@ -271,6 +271,15 @@ class ApiHandler(BaseHTTPRequestHandler):
             return self._serve_static("favicon.ico")
         if path == "/api/ping":
             return self._send_json({"ok": True, "app": APP_NAME})
+        if path == "/api/mics":
+            selected = obs_config.resolve_mic_device_id(self.ctx.cfg)
+            return self._send_json({
+                "ok": True,
+                "devices": obs_config.list_capture_devices(),
+                "selected": selected,
+                "selected_name": obs_config.mic_device_name(selected),
+                "obs_running": is_process_running("obs64.exe"),
+            })
         if path == "/api/state":
             force = (query.get("force_platforms", ["0"])[0] in ("1", "true"))
             return self._send_json(self.ctx.build_state(force_platforms=force))
@@ -296,6 +305,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                     threading.Thread(target=self.ctx.on_show_window, daemon=True).start()
                 return self._send_json({"ok": True, "has_window": bool(self.ctx.on_show_window)})
             if path == "/api/settings":
+                resp: dict = {"ok": True}
                 if "max_total_gb" in body:
                     try:
                         v = float(body.get("max_total_gb"))
@@ -306,7 +316,30 @@ class ApiHandler(BaseHTTPRequestHandler):
                     v = min(v, 100000.0)
                     self.ctx.cfg.set_override("clips.max_total_gb", round(v, 2))
                     self.ctx.worker.enqueue({"type": "quota"})
-                return self._send_json({"ok": True, "quota": self.ctx.quota_info()})
+                if "mic_device_id" in body:
+                    mic = str(body.get("mic_device_id") or "").strip()
+                    if mic != obs_config.MIC_DEFAULT and not obs_config._MIC_ENDPOINT_RE.match(mic):
+                        return self._error(400, "Micrófono inválido")
+                    self.ctx.cfg.set_override("obs.mic_device_id", mic or obs_config.MIC_DEFAULT)
+                    resp["mic_id"] = obs_config.resolve_mic_device_id(self.ctx.cfg)
+                    resp["mic_name"] = obs_config.mic_device_name(resp["mic_id"])
+                    if is_process_running("obs64.exe"):
+                        resp["mic_needs_obs_restart"] = True
+                        resp["mic_applied"] = False
+                    else:
+                        try:
+                            exists, changed, _want = obs_config.sync_mic_to_scene(self.ctx.cfg)
+                            if not exists:
+                                obs_config.install_obs_config(self.ctx.cfg)
+                                exists = True
+                            resp["mic_applied"] = bool(exists)
+                            resp["mic_changed"] = bool(changed)
+                        except Exception as e:
+                            log.warning("No se pudo aplicar el micrófono: %s", e)
+                            resp["mic_applied"] = False
+                            resp["mic_error"] = str(e)
+                resp["quota"] = self.ctx.quota_info()
+                return self._send_json(resp)
             m = re.match(r"^/api/clip/([^/]+)/(preview|caption|ai_title|upload|studio|highlight|delete)$", path)
             if not m:
                 return self._error(404, "not found")
