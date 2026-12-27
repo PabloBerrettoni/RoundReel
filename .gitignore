@@ -1,0 +1,27 @@
+# Python / tests / builds
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+*.spec
+
+# Local runtime state, personal configuration and secrets (never commit)
+data/
+config.toml
+portable.flag
+SETUP-PLATAFORMAS.md
+*.log
+*.bak
+
+# Bundled ffmpeg binaries are too big for git; download them into bin/ or use the release exe
+bin/*.exe
+bin/*
+
+# OS / editors
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/

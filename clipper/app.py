@@ -1,0 +1,301 @@
+"""Desktop app entry point: local server + recorder + app window.
+
+Only runs while the user opens the app (desktop shortcut / `python -m clipper app`).
+Nothing is installed to run at Windows startup and nothing is hooked into CS2's launch.
+When the app window is closed, the app finalizes any recording and exits.
+"""
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+from . import APP_NAME, __version__
+from .config import Config
+from .dashboard import Dashboard
+from .engine import Engine
+from .gsi_server import GsiServer
+from .library import Library
+from .uploads.manager import UploadManager
+from .util import atomic_write_json, ensure_dir, log, popen_low_priority, read_json, setup_logging
+from .worker import Worker
+
+
+def _http_json(url: str, timeout: float = 1.5):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _http_post_json(url: str, data: dict | None = None, timeout: float = 1.5):
+    try:
+        req = urllib.request.Request(url, data=json.dumps(data or {}).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _find_browser() -> str | None:
+    env = os.environ
+    cands: list[Path] = []
+    for base in (env.get("ProgramFiles(x86)"), env.get("ProgramFiles"), env.get("LOCALAPPDATA")):
+        if not base:
+            continue
+        b = Path(base)
+        cands += [
+            b / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            b / "Google" / "Chrome" / "Application" / "chrome.exe",
+            b / "Chromium" / "Application" / "chrome.exe",
+            b / "BraveSoftware" / "Brave-Browser" / "Application" / "brave.exe",
+        ]
+    for c in cands:
+        if c.exists():
+            return str(c)
+    return None
+
+
+def open_app_window(url: str, size: tuple[int, int] = (980, 1020)) -> bool:
+    """Open the UI in a dedicated chromeless browser app window (falls back to default browser)."""
+    browser = _find_browser()
+    if browser:
+        try:
+            args = [browser, f"--app={url}", f"--window-size={size[0]},{size[1]}"]
+            popen_low_priority(args)
+            return True
+        except Exception as e:
+            log.warning("Could not open app window with %s: %s", browser, e)
+    try:
+        webbrowser.open(url)
+        return True
+    except Exception as e:
+        log.warning("Could not open browser: %s", e)
+        return False
+
+
+def show_error_box(title: str, text: str) -> None:
+    """Windows message box for errors when running without a console (pythonw)."""
+    try:
+        if sys.platform == "win32":
+            ctypes.windll.user32.MessageBoxW(0, text, title, 0x10)
+    except Exception:
+        pass
+
+
+class Cs2ClipsApp:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.library: Library | None = None
+        self.uploads: UploadManager | None = None
+        self.worker: Worker | None = None
+        self.engine: Engine | None = None
+        self.dash: Dashboard | None = None
+        self.gsi: GsiServer | None = None
+        self.desktop = None
+        self.on_show_window_cb = None
+        self.shutdown_event = threading.Event()
+        self._app_closed_at: float | None = None
+        self._shut = False
+        self._lock = threading.Lock()
+        self.pid_path = Path(cfg.data_dir) / "app.pid"
+
+    # ------------------------------------------------------------------ #
+    def start_services(self) -> bool:
+        cfg = self.cfg
+        ensure_dir(cfg.data_dir)
+        ensure_dir(cfg.secrets_dir)
+        ensure_dir(cfg.sessions_dir)
+        ensure_dir(cfg.clips_dir)
+        self.library = Library(Path(cfg.data_dir) / "library.json")
+        self.uploads = UploadManager(cfg)
+        self.worker = Worker(cfg, self.library, self.uploads)
+        self.engine = Engine(cfg, self.library, self.worker)
+        self.dash = Dashboard(cfg, self.library, self.engine, self.worker, self.uploads,
+                              on_app_closed=self._on_app_closed, on_quit=self.request_shutdown,
+                              on_show_window=self._on_show_window)
+        if not self.dash.start():
+            return False
+        self.worker.start()
+        self.worker.enqueue({"type": "quota"})
+        self.engine.start()
+        gsi_cfg = cfg.section("gsi")
+        self.gsi = GsiServer(str(gsi_cfg.get("host", "127.0.0.1")), int(gsi_cfg.get("port", 32123)),
+                             str(gsi_cfg.get("token", "") or ""), self.engine.on_gsi)
+        if not self.gsi.start():
+            self.engine.gsi_error = (f"No se pudo abrir el puerto {gsi_cfg.get('port')} "
+                                     f"({self.gsi.last_error}). ¿Otra app está usando ese puerto?")
+        try:
+            atomic_write_json(self.pid_path, {"pid": os.getpid(), "started_at": time.time(), "version": __version__})
+        except Exception:
+            pass
+        log.info("%s %s started (pid %s)", APP_NAME, __version__, os.getpid())
+        return True
+
+    # ------------------------------------------------------------------ #
+    def _on_app_closed(self) -> None:
+        # Only used in browser-window fallback mode (pywebview hiding to tray does NOT unload the page).
+        if self.shutdown_event.is_set():
+            return
+        if self.desktop is not None and getattr(self.desktop, "window", None) is not None:
+            return
+        with self._lock:
+            if self._app_closed_at is None:
+                self._app_closed_at = time.time()
+                log.info("App window closed; waiting for grace period…")
+
+    def _on_show_window(self) -> None:
+        cb = self.on_show_window_cb
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                log.exception("show window")
+
+    def request_shutdown(self) -> None:
+        self.shutdown_event.set()
+
+    def run(self) -> None:
+        while not self.shutdown_event.is_set():
+            with self._lock:
+                closed_at = self._app_closed_at
+            if closed_at is not None and self.dash is not None:
+                # A reload also fires pagehide; if the UI polls again, cancel the shutdown.
+                if self.dash.last_ui_seen > closed_at + 0.4:
+                    with self._lock:
+                        self._app_closed_at = None
+                    log.info("UI came back (reload?); shutdown cancelled")
+                elif time.time() - closed_at > 7.0:
+                    log.info("App window gone; shutting down")
+                    break
+            time.sleep(0.2)
+        self.shutdown()
+
+    def shutdown(self) -> None:
+        with self._lock:
+            if self._shut:
+                return
+            self._shut = True
+        log.info("Closing %s…", APP_NAME)
+        try:
+            if self.desktop is not None:
+                self.desktop.quit()
+        except Exception:
+            pass
+        try:
+            if self.engine is not None:
+                self.engine.shutdown(timeout=120.0)
+        except Exception:
+            log.exception("engine shutdown")
+        try:
+            if self.worker is not None:
+                self.worker.stop(timeout=120.0)
+        except Exception:
+            log.exception("worker stop")
+        try:
+            if self.gsi is not None:
+                self.gsi.stop()
+        except Exception:
+            pass
+        try:
+            if self.dash is not None:
+                self.dash.stop()
+        except Exception:
+            pass
+        try:
+            pid = read_json(self.pid_path, {}) or {}
+            if int(pid.get("pid") or 0) == os.getpid():
+                self.pid_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        log.info("%s closed", APP_NAME)
+
+
+def app_url(cfg: Config) -> str:
+    return f"http://{cfg.get('app.dashboard_host', '127.0.0.1')}:{int(cfg.get('app.dashboard_port', 8765))}/"
+
+
+def run_app(open_window: bool = True) -> int:
+    """Start (or focus the already-running) RoundReel app."""
+    cfg = Config()
+    ensure_dir(cfg.data_dir)
+    setup_logging(cfg.data_dir, str(cfg.get("app.log_level", "INFO")), console=sys.stdout is not None)
+    base = app_url(cfg)
+
+    # Already running? Show its window again (works for the native tray window and the browser fallback).
+    ping = _http_json(base + "api/ping", timeout=1.0)
+    if isinstance(ping, dict) and ping.get("ok"):
+        log.info("%s is already running; showing its window", APP_NAME)
+        if open_window:
+            res = _http_post_json(base + "api/show_window", {})
+            if not (isinstance(res, dict) and res.get("has_window")):
+                open_app_window(base)
+        return 0
+
+    # Zero-install onboarding: OBS profile/scene/WebSocket + CS2 GSI config.
+    setup_result: dict = {}
+    try:
+        from .installer import auto_prepare
+        setup_result = auto_prepare(cfg)
+        log.info("Auto-setup: %s", "; ".join(setup_result.get("messages") or []) or "nothing to do")
+    except Exception:
+        log.exception("auto_prepare failed")
+        setup_result = {"warnings": ["No se pudo completar la configuración automática (ver log)."]}
+
+    app = Cs2ClipsApp(cfg)
+    if not app.start_services():
+        msg = (f"No se pudo iniciar {APP_NAME}: el puerto {cfg.get('app.dashboard_port', 8765)} está ocupado "
+               f"o hay otra instancia abierta.\n\nCerrá otras ventanas de {APP_NAME} y volvé a intentar.\n\n"
+               f"Log: {Path(cfg.data_dir) / 'logs' / 'clipper.log'}")
+        log.error(msg)
+        if sys.stdout is None:
+            show_error_box(APP_NAME, msg)
+        return 1
+    if app.engine is not None:
+        if setup_result.get("obs_warning"):
+            app.engine.obs_error = setup_result["obs_warning"]
+        if setup_result.get("gsi_warning"):
+            app.engine.gsi_error = setup_result["gsi_warning"]
+
+    if open_window:
+        # Preferred: native window (WebView2) with a tray icon; closing the window hides it to the tray.
+        from .desktop import DesktopUI
+        desktop = DesktopUI(app, base)
+        app.desktop = desktop
+        if desktop.available():
+            app.on_show_window_cb = desktop.show
+
+            def _watch_shutdown():
+                app.shutdown_event.wait()
+                desktop.quit()
+
+            threading.Thread(target=_watch_shutdown, name="ui-watchdog", daemon=True).start()
+            used = desktop.open_and_wait()
+            if used:
+                app.request_shutdown()
+                app.shutdown()
+                return 0
+            # pywebview failed: remove tray/window and fall back to a browser app window
+            app.on_show_window_cb = None
+            try:
+                desktop.quit()
+            except Exception:
+                pass
+        open_app_window(base)
+    else:
+        log.info("Running without a window (Ctrl+C to stop)")
+    try:
+        app.run()
+    except KeyboardInterrupt:
+        app.request_shutdown()
+        app.shutdown()
+    return 0

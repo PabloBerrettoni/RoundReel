@@ -1,0 +1,115 @@
+# RoundReel example configuration.
+# Every value here is optional: without config.toml RoundReel uses these defaults.
+#
+# Where config.toml is read from:
+#   * RoundReel.exe portable: next to the exe, if a config.toml / data / portable.flag exists there;
+#     otherwise %LOCALAPPDATA%\RoundReel\config.toml (create it if you want to override defaults).
+#   * Source checkout: <project>/config.toml.
+
+[app]
+dashboard_host = "127.0.0.1"
+dashboard_port = 8765
+# empty = data folder next to portable exe / %LOCALAPPDATA%\RoundReel\data / <project>/data
+data_dir = ""
+# empty = default Videos\RoundReel (or Videos\RoundReel next to the exe if portable)
+media_dir = ""
+log_level = "INFO"
+
+[capture]
+enabled = true
+# false = record only eligible matches (Competitive / Premier / FACEIT on real maps, incl. warmup).
+always_record = false
+game_exe = "cs2.exe"
+# Optional override for ...\Counter-Strike Global Offensive\game\csgo (auto-detected if empty)
+cs2_dir = ""
+clip_modes = ["competitive", "premier", "faceit"]
+clip_map_prefixes = ["de_", "cs_"]
+exclude_map_patterns = [
+  "workshop", "^am_", "^aim_", "^awp_", "^1v1", "^duel", "^training", "^recoil", "^practice", "_practice",
+  "^surf", "^bhop", "^kz_", "^mg_", "^jb_", "^ze_", "^zm_", "^deathrun", "^course",
+  "^fun", "^mini", "^gg_", "^fy_", "^$",
+]
+gameover_grace = 12.0
+gsi_silence_timeout = 10.0
+
+[gsi]
+host = "127.0.0.1"
+port = 32123
+token = "roundreel-local-token"
+
+[obs]
+enabled = true
+# OBS is auto-detected if this path does not exist. RoundReel creates its own "RoundReel" profile/scene
+# and enables OBS WebSocket automatically while OBS is closed.
+exe = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
+profile = "RoundReel"
+collection = "RoundReel"
+ws_host = "127.0.0.1"
+ws_port = 4455
+close_after_session = true
+launch_timeout = 40.0
+
+[clips]
+pre_roll = 4.0
+post_roll = 4.0
+merge_gap = 10.0
+max_duration = 45.0
+min_kills = 1
+auto_render_min_kills = 2
+video_mode = "vertical"
+fps = 60
+# Vertical 1080x1920 so TikTok re-encodes at a reasonable bitrate; horizontal 720p.
+vertical_width = 1080
+vertical_height = 1920
+horizontal_width = 1280
+horizontal_height = 720
+# Preferred video encoder ("h264_amf" AMD, "h264_nvenc" NVIDIA, "h264_qsv" Intel, "libx264" CPU).
+# If it fails, render_variant automatically retries with encoder_fallback.
+encoder = "h264_amf"
+encoder_fallback = "libx264"
+encoder_qp = 18
+x264_preset = "veryfast"
+x264_crf = 20
+audio_bitrate = "192k"
+highlight_pre = 2.5
+highlight_post = 2.0
+highlight_merge_gap = 0.6
+retention_days = 10
+min_free_gb = 12
+# Max size of the clips folder in GB; oldest clips are deleted when exceeded (0 = no limit).
+max_total_gb = 50.0
+
+[audio]
+game_stream = 0
+mic_stream = 1
+game_gain_db = 0.0
+mic_gain_db = 0.0
+mix_game_db = -3.0
+mix_mic_db = 4.0
+duck_game = true
+duck_threshold = 0.02
+duck_ratio = 4.0
+# Optional background music file path (mp3/wav/m4a) for the "mix_music" audio option.
+music_file = ""
+music_gain_db = -14.0
+
+[ai]
+# Optional OpenAI-compatible endpoint for "Generar título con IA". Leave api_key empty to use the
+# built-in Argentinian Spanish generator (or set ROUNDREEL_AI_KEY).
+api_key = ""
+api_base = "https://opencode.ai/inference/go/v1"
+model = "gpt-5.6-luna"
+timeout = 25
+
+[instagram]
+enabled = true
+api_version = "v23.0"
+
+[tiktok]
+enabled = true
+mode = "direct"
+privacy_level = "PUBLIC_TO_EVERYONE"
+fallback_to_inbox = true
+disable_comment = false
+disable_duet = false
+disable_stitch = false

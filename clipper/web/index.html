@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RoundReel</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- ===================== TOP 70%: clip gallery ===================== -->
+    <main class="stage">
+      <div class="stage-bg" aria-hidden="true"></div>
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M8 5.2v13.6a1 1 0 0 0 1.52.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2z"/></svg>
+          </span>
+          <span class="brand-text">ROUND<b>REEL</b></span>
+        </div>
+        <div class="status" id="status" title="">
+          <span class="dot idle" id="statusDot"></span>
+          <span class="status-text" id="statusText">Iniciando…</span>
+        </div>
+        <div class="conns" id="conns"></div>
+        <button class="icon-btn" id="btnSettings" title="Configuración · límite de espacio para los clips" aria-label="Configuración">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg>
+        </button>
+      </header>
+      <section class="grid-wrap">
+        <div class="grid" id="grid"></div>
+        <div class="empty" id="empty">
+          <div class="empty-orb"><span>🎬</span></div>
+          <div class="empty-title">Todavía no hay clips</div>
+          <div class="empty-sub">
+            Abrí CS2 y jugá una partida de <b>Competitive</b>, <b>Premier</b> o <b>FACEIT</b>.<br>
+            Mientras esta app esté abierta, los clips se crean solos y aparecen acá.
+          </div>
+          <div class="empty-tags">
+            <span class="tag ok">Competitive</span><span class="tag ok">Premier</span><span class="tag ok">FACEIT</span>
+            <span class="tag no">Deathmatch</span><span class="tag no">1v1</span><span class="tag no">Workshop</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===================== BOTTOM 30%: orange actions ===================== -->
+    <footer class="actions">
+      <div class="actions-top">
+        <div class="sel-info">
+          <div class="eyebrow" id="selEyebrow">CLIP SELECCIONADO</div>
+          <div class="sel-title" id="selTitle">Seleccioná un clip</div>
+          <div class="sel-meta" id="selMeta">Un clic para seleccionar · doble clic para reproducir</div>
+        </div>
+        <div class="sel-actions">
+          <button class="ghost hl-btn" id="btnHighlights" disabled title="Deja solo los segundos alrededor de cada kill (estilo Allstar)">
+            ✂️ Acortar a highlights
+          </button>
+          <button class="ghost play-btn" id="btnPlay" disabled>
+            <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.52.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2z"/></svg>
+            Reproducir
+          </button>
+        </div>
+      </div>
+
+      <div class="opts">
+        <label class="opt">
+          <span class="opt-label">Audio del clip</span>
+          <span class="select-wrap">
+            <select id="optAudio" disabled>
+              <option value="game">Solo juego</option>
+              <option value="mic">Solo micrófono</option>
+              <option value="mix" selected>Juego + Micrófono</option>
+              <option value="mix_music">Juego + Mic + Música</option>
+            </select>
+          </span>
+        </label>
+        <label class="opt">
+          <span class="opt-label">Formato</span>
+          <span class="select-wrap">
+            <select id="optFormat" disabled>
+              <option value="vertical" selected>Vertical 9:16 · TikTok / Reels</option>
+              <option value="horizontal">PC 16:9 · pantalla completa</option>
+            </select>
+          </span>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="big-btn tiktok" id="btnTiktok" disabled>
+          <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="currentColor" aria-hidden="true"><path d="M12.5 2.5h3a5.2 5.2 0 0 0 4.6 4.5v3a8.2 8.2 0 0 1-4.6-1.5v6.6a6.4 6.4 0 1 1-5.6-6.35v3.1a3.4 3.4 0 1 0 2.6 3.25V2.5z"/></svg>
+          Subir a TikTok
+        </button>
+        <button class="big-btn instagram" id="btnInstagram" disabled>
+          <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.15" fill="currentColor" stroke="none"/></svg>
+          Subir a Instagram
+        </button>
+        <button class="big-btn danger" id="btnDelete" disabled>
+          <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
+          Eliminar
+        </button>
+      </div>
+    </footer>
+
+    <!-- ===================== Player modal ===================== -->
+    <div class="overlay hidden" id="playerOverlay">
+      <div class="player-box">
+        <div class="player-head">
+          <div class="player-titles">
+            <div class="player-title" id="playerTitle"></div>
+            <div class="player-meta" id="playerMeta"></div>
+          </div>
+          <button class="close-btn" id="playerClose" title="Cerrar (Esc)">✕</button>
+        </div>
+        <div class="player-video-wrap">
+          <video id="playerVideo" controls playsinline preload="metadata"></video>
+          <div class="player-loader" id="playerLoader">
+            <div class="spinner" id="playerSpinner"></div>
+            <div id="playerLoaderText">Preparando video…</div>
+            <button class="ghost hidden" id="playerRetry">Reintentar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== Publish modal ===================== -->
+    <div class="overlay hidden" id="publishOverlay">
+      <div class="modal publish-modal">
+        <div class="modal-head">
+          <div class="plat-logo" id="pubLogo">TT</div>
+          <div class="modal-titles">
+            <div class="modal-title" id="pubTitle">Subir a TikTok</div>
+            <div class="modal-sub" id="pubSub"></div>
+            <div class="modal-opts" id="pubOpts"></div>
+          </div>
+          <button class="close-btn" id="pubClose" title="Cerrar (Esc)">✕</button>
+        </div>
+        <div class="pub-warn hidden" id="pubWarn"></div>
+        <div class="pub-label-row">
+          <span class="pub-label">Título / descripción</span>
+          <span class="pub-count" id="pubCount">0 / 2200</span>
+        </div>
+        <textarea id="pubCaption" maxlength="2200" rows="6" spellcheck="true" placeholder="Escribí un título o generá uno con IA…"></textarea>
+        <div class="pub-row">
+          <button class="ai-btn" id="pubAi">
+            <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.3 5.3 1.9-5.3 1.9L12 16.9l-1.9-5.3-5.3-1.9 5.3-1.9L12 2.5zm6.6 11.2l1 2.8 2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1 1-2.8z"/></svg>
+            Generar título con IA
+          </button>
+          <input class="ai-ctx" id="pubAiCtx" type="text" maxlength="220" autocomplete="off" spellcheck="true" placeholder="Contexto opcional: ej. 2 kills a través del humo, salí mirando al tercero">
+          <span class="ai-note" id="pubAiNote"></span>
+        </div>
+        <div class="pub-pc-hint hidden" id="pubPcHint">
+          <b>¿Sin auditoría de TikTok?</b> El botón <b>Publicar en TikTok</b> manda el clip a la bandeja del celular.
+          Para publicar desde la PC, usá <b>Abrir TikTok Studio (PC)</b>: copia el título y te muestra el archivo para arrastrarlo.
+        </div>
+        <div class="pub-actions">
+          <button class="ghost pub-studio-btn hidden" id="pubStudio" title="Copia el título, abre TikTok Studio en el navegador y muestra el clip en el Explorador">Abrir TikTok Studio (PC)</button>
+          <button class="ghost" id="pubCancel">Cancelar</button>
+          <button class="big-btn" id="pubSubmit">Publicar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== Delete confirm modal ===================== -->
+    <div class="overlay hidden" id="confirmOverlay">
+      <div class="modal confirm-modal">
+        <div class="modal-head">
+          <div class="confirm-icon" aria-hidden="true">🗑️</div>
+          <div class="modal-titles">
+            <div class="modal-title">¿Eliminar este clip?</div>
+            <div class="confirm-text" id="confirmText">Se borra el video y no se puede recuperar.</div>
+          </div>
+        </div>
+        <div class="confirm-actions">
+          <button class="ghost" id="confirmCancel">Cancelar</button>
+          <button class="big-btn danger big-compact" id="confirmOk">Sí, eliminar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== Settings modal (clip storage limit) ===================== -->
+    <div class="overlay hidden" id="settingsOverlay">
+      <div class="modal settings-modal">
+        <div class="modal-head">
+          <div class="confirm-icon" aria-hidden="true">⚙️</div>
+          <div class="modal-titles">
+            <div class="modal-title">Configuración</div>
+            <div class="modal-sub">Límite de espacio para los clips</div>
+          </div>
+          <button class="close-btn" id="setClose" title="Cerrar (Esc)">✕</button>
+        </div>
+        <div class="quota-head">
+          <span class="pub-label">Uso actual de la carpeta de clips</span>
+          <span class="quota-usage" id="quotaUsage">—</span>
+        </div>
+        <div class="quota-bar"><div class="quota-bar-fill" id="quotaBarFill"></div></div>
+        <label class="pub-label" for="setLimit">Límite total de clips (GB)</label>
+        <div class="quota-input-row">
+          <input type="number" id="setLimit" min="0" max="100000" step="1" inputmode="decimal" autocomplete="off" placeholder="50">
+          <span class="quota-unit">GB</span>
+        </div>
+        <div class="quota-hint">
+          Cuando los clips superan este límite, se borran automáticamente los <b>más viejos</b> (primero los más antiguos)
+          hasta volver a quedar por debajo. El clip más nuevo y los que se están subiendo no se tocan.
+          Poné <b>0</b> para no poner límite.
+        </div>
+        <div class="pub-actions">
+          <button class="ghost" id="setCancel">Cancelar</button>
+          <button class="big-btn big-compact" id="setSave">Guardar límite</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
