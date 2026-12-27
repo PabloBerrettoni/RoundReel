@@ -31,6 +31,10 @@ RoundReel automatically records your CS2 matches (Competitive, Premier and FACEI
    - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
    - The ⚙️ gear opens Settings: language, microphone selection and the storage limit for clips (oldest clips are deleted automatically when over the limit).
 
+### AI agents
+
+If you are using a desktop AI agent (OpenCode, Claude Code, Cursor, Codex, etc.) to configure or drive RoundReel, point it to [`AGENTS.md`](AGENTS.md). It documents the local HTTP API, credential setup flows, config paths, safe limits and clip/publish workflows. A remote chat assistant without local shell/browser access cannot operate the app.
+
 ### Language
 
 English is the default language. You can switch to **Español** in **Settings (⚙️) → Language**, or set `language = "es"` under `[app]` in `config.toml`. This changes the whole UI, status messages, tray menu/notifications, platform statuses and the built-in/AI title generator language.

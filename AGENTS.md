@@ -1,0 +1,168 @@
+# RoundReel — guide for AI agents
+
+RoundReel is a Windows desktop app that records Counter-Strike 2 matches through OBS Studio, detects kills via CS2 Game State Integration, cuts/renders highlight clips (9:16 or 16:9) and publishes them to TikTok/Instagram. It exposes a **local, unauthenticated HTTP API** on `http://127.0.0.1:8765` and stores plain JSON/TOML files, so a desktop AI agent with shell/file access can configure and drive it.
+
+If you are an AI agent asked to install, configure or use RoundReel on a user's PC, follow this file.
+
+## What you can do vs. what needs a human
+
+**You can automate:**
+- Launch the app, wait for `GET /api/ping`, read logs and state.
+- Configure language, microphone, storage limit, AI title credentials via the local API.
+- Set up TikTok/Instagram API credentials *up to the OAuth/consent step*; complete token exchange after the human provides the redirected URL or access token.
+- List clips, render variants, toggle highlight cuts, edit captions, generate titles, queue uploads or open TikTok Studio.
+- Edit `config.toml` / `overrides.json` for advanced options (with the app closed).
+
+**A human (or an agent with real browser + OS control and the user's consent) is still needed to:**
+- Own/install Counter-Strike 2 and OBS Studio (RoundReel does **not** install OBS).
+- Play CS2 matches (recording only happens while CS2 is playing and RoundReel is open).
+- Complete TikTok login/authorization in the browser and the Meta Graph API Explorer token flow.
+- Drag a clip into TikTok Studio if using `Open TikTok Studio (PC)` without the TikTok API.
+- Approve Windows SmartScreen / UAC prompts and log into accounts.
+
+**Rules:**
+- Never print, copy into the repo or expose in chat any API keys, tokens, `data/secrets/*`, or personal info from `config.toml`.
+- Do not publish/upload/delete clips without explicit user confirmation.
+- Do not add RoundReel or anything else to Windows startup.
+- Keep the user's existing clips unless they asked to modify them.
+
+## Requirements & launch
+
+- Windows 10/11 64-bit, CS2 installed, **OBS Studio installed** (close OBS before the first RoundReel launch so it can write its profile/scene and enable WebSocket).
+- Portable release: `RoundReel.exe` from https://github.com/PabloBerrettoni/RoundReel/releases (no Python/ffmpeg/installer needed).
+- Source checkout: `pip install -r requirements.txt`, place `ffmpeg.exe`/`ffprobe.exe` in `bin/`, then `python -m clipper app`.
+
+Start the app and wait for the API:
+
+```powershell
+# Portable exe (run from a shell / Start-Process)
+Start-Process -FilePath "C:\path\to\RoundReel.exe"
+# Source checkout
+python -m clipper app
+# Wait until ready (loop a few seconds)
+Invoke-RestMethod "http://127.0.0.1:8765/api/ping"
+```
+
+The app is single-instance. Ports `8765` (dashboard/API) and `32123` (CS2 GSI) must be free. A desktop window opens; closing with X hides it to the tray and keeps recording.
+
+### Where data lives
+
+Portable mode is active if `config.toml`, a `data\` folder, or `portable.flag` sits next to `RoundReel.exe`; everything then lives beside the exe. Otherwise:
+
+| What | Path |
+| --- | --- |
+| Data (library, logs, overrides, secrets) | `%LOCALAPPDATA%\RoundReel\data` |
+| Optional config | `%LOCALAPPDATA%\RoundReel\config.toml` |
+| Recordings | `%USERPROFILE%\Videos\RoundReel\sessions` |
+| Rendered clips + thumbnails | `%USERPROFILE%\Videos\RoundReel\clips` |
+| Log | `<data>\logs\clipper.log` |
+
+Source checkout defaults to `<project>\data` and `config.toml` in the project root. Environment overrides: `ROUNDREEL_HOME` (runtime root) and `ROUNDREEL_DATA_DIR`.
+
+### Automatic setup on app launch
+
+On launch RoundReel tries to:
+1. Find OBS Studio and save `obs.exe` in `data\overrides.json`.
+2. Write the CS2 GSI config `...\Counter-Strike Global Offensive\game\csgo\cfg\gamestate_integration_roundreel.cfg`.
+3. Create its own OBS profile/scene (`RoundReel`) and enable OBS WebSocket, **only while OBS is closed**.
+
+If OBS is open when the app starts, `GET /api/state` shows the reason in `engine.obs_error` (or the log). Ask the user to close OBS completely and restart RoundReel. After the GSI config is first installed, CS2 must be restarted once to load it. Check status with:
+
+```powershell
+(Invoke-RestMethod "http://127.0.0.1:8765/api/state").engine
+```
+
+## Local HTTP API
+
+Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost only). Always poll state instead of guessing; API is backed by `clipper/dashboard.py`.
+
+| Method & path | Body / notes |
+| --- | --- |
+| `GET /api/ping` | `{ok, app}` liveness. |
+| `GET /api/state` | Full state: `app`, `version`, `language`, `engine` (OBS/CS2/recording status + errors), `clips[]` (id, caption, variants, render_state, post_results…), `platforms`, `worker`, `quota`, `defaults`. |
+| `GET /api/i18n?lang=en\|es` | Locale messages (English default, Spanish available). |
+| `GET /api/mics` | Input devices (`devices[]` IDs/names, `selected`, `obs_running`). |
+| `GET /api/integrations` | Non-secret view of AI/TikTok/Instagram config and platform status. **Never returns keys/secrets**, only booleans such as `has_key`, `has_secret`, `has_token`. |
+| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, language: "en"\|"es"}`. Mic changes apply immediately if OBS is closed; otherwise response `mic_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
+| `POST /api/integrations/ai` | `{api_base, model, api_key?, clear_key?}`. `api_base` empty or http(s); blank `api_key` keeps the stored key. Leave all empty to use the built-in local title generator. |
+| `POST /api/auth/tiktok/start` | `{client_key?, client_secret?, redirect_uri?, mode?: "direct"\|"inbox"}` (blank fields reuse saved values). Saves app credentials and opens the TikTok login URL in the browser; returns `{auth_url, redirect_uri, opened}`. |
+| `POST /api/auth/tiktok/complete` | `{redirect: "<full redirect URL or code>"}`. The human logs in at `auth_url` and supplies the redirected URL; this exchanges the code and saves tokens. Pending login expires in ~20 min. |
+| `POST /api/auth/instagram` | `{app_id?, app_secret?, token, page_id?}`. `token` is a Graph API Explorer user token; RoundReel exchanges it for a long-lived token and finds the linked Facebook Page + IG account. Blank app id/secret reuse saved values. |
+| `POST /api/clip/{id}/preview` | `{format: "vertical"\|"horizontal", audio: "game"\|"mic"\|"mix"\|"mix_music", retry?}`. Returns `{ready, url}` if rendered, or queues rendering. **Blocked if CS2 is running** (returns error telling you to close CS2). Poll state until `variants["<format>:<audio>"].file` exists. |
+| `POST /api/clip/{id}/highlight` | `{enabled: true\|false}`. Toggles tight per-kill highlight cut; clears cached variants so next preview re-renders. Returns `highlight_cut`, `highlight_duration`. |
+| `POST /api/clip/{id}/caption` | `{caption}` (max 2200 chars). |
+| `POST /api/clip/{id}/ai_title` | `{current?, context?}`. Uses configured AI endpoint or built-in generator (in the current app language); returns `{caption, source: "api"\|"local"}`. |
+| `POST /api/clip/{id}/studio` | `{caption, audio, format}`. Renders if needed, copies caption to clipboard, opens TikTok Studio in browser and reveals MP4 in Explorer. Returns `opened` or `queued`. |
+| `POST /api/clip/{id}/upload` | `{platform: "tiktok"\|"instagram", caption, audio, format}`. Queues upload; poll `clips[].post_results[platform].status` (`uploading`, `posted`, `failed`, `not_configured`). |
+| `POST /api/clip/{id}/delete` | `{}`. Permanently deletes clip + rendered files. Confirm with user first. |
+| `GET /media/<relative media path>` | Streaming audio/video/thumbnails. |
+| `POST /api/show_window`, `POST /api/quit` | Show window / shut down app gracefully. |
+
+### Typical agent workflow
+
+```powershell
+$base = "http://127.0.0.1:8765"
+$state = Invoke-RestMethod "$base/api/state"
+$clip  = $state.clips[0]                         # choose with the user
+$id    = $clip.id
+
+# 1) Render vertical mix (CS2 must not be running)
+Invoke-RestMethod -Method Post "$base/api/clip/$id/preview" `
+  -ContentType "application/json" `
+  -Body (@{format="vertical"; audio="mix"} | ConvertTo-Json)
+
+# 2) Poll until variants["vertical:mix"].file exists
+do { Start-Sleep 1; $c = (Invoke-RestMethod "$base/api/state").clips | Where-Object id -eq $id }
+while (-not $c.variants.'vertical:mix')
+
+# 3) Optional: toggle tight highlights, caption, or generate a title
+Invoke-RestMethod -Method Post "$base/api/clip/$id/highlight" -ContentType "application/json" -Body '{"enabled":true}'
+Invoke-RestMethod -Method Post "$base/api/clip/$id/ai_title" -ContentType "application/json" -Body '{"current":"","context":""}'
+Invoke-RestMethod -Method Post "$base/api/clip/$id/caption" -ContentType "application/json" -Body (@{caption="..."} | ConvertTo-Json)
+
+# 4) Publish (only with explicit user consent)
+Invoke-RestMethod -Method Post "$base/api/clip/$id/studio" -ContentType "application/json" `
+  -Body (@{caption="..."; audio="mix"; format="vertical"} | ConvertTo-Json)
+```
+
+### Credentials configuration guidance
+
+**AI titles** — Ask the user for an OpenAI-compatible base URL (e.g. `https://api.openai.com/v1`), model and API key, then `POST /api/integrations/ai` with `{api_base, model, api_key}`. If they have no endpoint, leave everything blank; RoundReel's built-in title generator works offline/en local. Never echo the key back.
+
+**TikTok** — For most users recommend **Open TikTok Studio (PC)** (`POST /studio`), which needs **no API credentials**. For direct API posting:
+1. User creates an app at https://developers.tiktok.com with **Login Kit** + **Content Posting API**, adds a Redirect URI (e.g. `https://localhost/callback`) and scopes `user.info.basic`, `video.upload`, `video.publish`.
+2. Call `POST /api/auth/tiktok/start` with `client_key`, `client_secret`, `redirect_uri`, and `mode` (`"inbox"` drafts works without audit; `"direct"` requires an audited app).
+3. Tell the user to log in in the browser window, then paste the full URL from the address bar after redirect into the UI or to you; send it as `{redirect: "<url>"}` to `POST /api/auth/tiktok/complete`.
+4. Poll `GET /api/integrations` / state until `platforms.tiktok.configured` is true.
+
+**Instagram** — Requires an Instagram Creator/Business account linked to a Facebook Page and the user's own Meta app. The user gets a user access token from Graph API Explorer with `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`. Send `{app_id, app_secret, token, page_id?}` to `POST /api/auth/instagram`. Without these, Instagram upload cannot work; do not fabricate tokens.
+
+Secrets are stored in `<data>\secrets\tiktok.json` and `instagram.json` (0600 permissions where supported); `config.toml` / `overrides.json` hold non-secret config. Prefer the API over hand-editing secret files; never commit any of them.
+
+### Configuration files (advanced)
+
+Use the API for language, mic, quota, AI and credentials. For options not exposed in the UI (capture filters, encoder, clip durations, audio gains, music file, VAULT API mode), stop the app and edit:
+
+- `%LOCALAPPDATA%\RoundReel\config.toml` (portable: next to the exe; source: project root) — copy `config.example.toml` as a starting point. Default language: `[app] language = "en"`.
+- `<data>\overrides.json` — live overrides written by the app/API (`clips.max_total_gb`, `obs.mic_device_id`, `app.language`, `ai.*`, etc.). Takes precedence over `config.toml`.
+- Key OBS setting is auto-managed; do not overwrite the user's own OBS profiles/scenes.
+
+## Source dev commands (only if working from a checkout)
+
+```powershell
+python -m clipper doctor                    # diagnostics
+python -m clipper app                       # run with console logs
+python -m unittest discover -s tests        # 52+ unit tests
+powershell -ExecutionPolicy Bypass -File .\build_exe.ps1   # dist\RoundReel.exe
+python -m clipper auth tiktok|instagram ... # CLI alternatives for credentials
+```
+
+## Known limits / gotchas
+
+- Rendering is **blocked while CS2 is running** (to protect FPS); error tells the user to close CS2.
+- A clip needs its original recording file in `Videos\RoundReel\sessions` (or configured `media_dir`); retention deletes old recordings.
+- TikTok public direct posting fails with `unaudited_client_can_only_post_to_private_accounts` until the app passes TikTok audit; use inbox mode or TikTok Studio PC.
+- Instagram Graph API requires professional IG + linked Facebook Page + Meta app token; long-lived token refreshes while used.
+- OBS must be closed when RoundReel writes its profile/scene/WebSocket config; if OBS is open on first launch, ask the user to close it and restart RoundReel.
+- The local API is unauthenticated and localhost-only; do not expose port 8765/32123 to the network.
+- The app is a desktop GUI; there is no MCP server or cloud API. A remote web chatbot without shell/browser access cannot configure it.
