@@ -314,10 +314,10 @@ def _mic_filters() -> list:
     """
     return [
         _filter("Noise Suppression", "noise_suppress_filter", {}, "noise_suppress_filter_v2"),
+        # OBS has no compressor_filter_v2 / limiter_filter_v2 ids: use the regular ids.
         _filter("Compressor", "compressor_filter",
-                {"ratio": 3.0, "attack_time": 4, "release_time": 150, "output_gain": 10.0},
-                "compressor_filter_v2"),
-        _filter("Limiter", "limiter_filter", {"threshold": -3.0}, "limiter_filter_v2"),
+                {"ratio": 3.0, "attack_time": 4, "release_time": 150, "output_gain": 10.0}),
+        _filter("Limiter", "limiter_filter", {"threshold": -3.0}),
     ]
 
 
@@ -618,9 +618,19 @@ def sync_mic_to_scene(cfg) -> tuple[bool, bool, str]:
             if settings.get("device_id") != want:
                 settings["device_id"] = want
                 changed = True
-            if changed:
                 src["muted"] = False
                 src["enabled"] = True
+            # Repair filter ids from older RoundReel builds (they made OBS fail to create Compressor/Limiter).
+            for flt in src.get("filters") or []:
+                vid = str(flt.get("versioned_id") or "")
+                if vid == "compressor_filter_v2":
+                    flt["id"] = "compressor_filter"
+                    flt["versioned_id"] = "compressor_filter"
+                    changed = True
+                elif vid == "limiter_filter_v2":
+                    flt["id"] = "limiter_filter"
+                    flt["versioned_id"] = "limiter_filter"
+                    changed = True
     if changed:
         try:
             atomic_write_text(scene_path, json.dumps(data, indent=2, ensure_ascii=False))
