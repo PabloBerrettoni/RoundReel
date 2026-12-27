@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from . import APP_NAME, APP_USER_MODEL_ID
+from .i18n import t
 from .util import log
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "icon.ico"
@@ -129,7 +130,7 @@ class DesktopUI:
             tray = self.tray
             if tray is not None:
                 try:
-                    tray.notify(f"{APP_NAME} sigue grabando en segundo plano. Hacé clic en el ícono para abrirla de nuevo.", APP_NAME)
+                    tray.notify(t("desktop.hide_notify", app=APP_NAME), APP_NAME)
                 except Exception:
                     pass
         except Exception:
@@ -153,12 +154,12 @@ class DesktopUI:
             self.app.request_shutdown()
 
         items = [
-            pystray.MenuItem(f"Abrir {APP_NAME}", on_open, default=True),
-            pystray.MenuItem("Abrir carpeta de clips", on_open_folder),
+            pystray.MenuItem(t("desktop.open"), on_open, default=True),
+            pystray.MenuItem(t("desktop.open_folder"), on_open_folder),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Salir (dejar de grabar)", on_quit),
+            pystray.MenuItem(t("desktop.quit"), on_quit),
         ]
-        self.tray = pystray.Icon("roundreel", img, f"{APP_NAME} — se graba solo", pystray.Menu(*items))
+        self.tray = pystray.Icon("roundreel", img, t("desktop.tray_tip", app=APP_NAME), pystray.Menu(*items))
         self.tray.run_detached()
         log.info("Tray icon ready")
 

@@ -35,7 +35,7 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(len(ctx["secuencia"]), 2)
 
     def test_note_becomes_main_hook(self):
-        title = local_title(CLIP, rng=random.Random(1),
+        title = local_title(CLIP, rng=random.Random(1), lang="es",
                             context="Dos kills a través del humo y salí mirando al tercero")
         first = title.split("\n\n")[0]
         self.assertIn("Dos kills a través del humo y salí mirando al tercero", first)
@@ -46,7 +46,7 @@ class TitleTests(unittest.TestCase):
 
     def test_auto_titles_use_context_without_truncation(self):
         for seed in range(10):
-            title = local_title(CLIP, rng=random.Random(seed))
+            title = local_title(CLIP, rng=random.Random(seed), lang="es")
             first = title.split("\n\n")[0]
             self.assertLessEqual(len(first), 125)
             self.assertFalse(first.endswith("…"))
@@ -54,9 +54,19 @@ class TitleTests(unittest.TestCase):
             self.assertTrue(any(w in first.lower() for w in (
                 "chiteado", "reportan", "jugadón", "mirá", "pov", "nadie", "banear", "creer")))
         # smoke + low HP cues are available in the context pool
-        titles = [local_title(CLIP, rng=random.Random(i)).split("\n\n")[0] for i in range(30)]
+        titles = [local_title(CLIP, rng=random.Random(i), lang="es").split("\n\n")[0] for i in range(30)]
         self.assertTrue(any("humo" in t for t in titles))
         self.assertTrue(any("vida" in t for t in titles))
+
+    def test_english_title_generator(self):
+        title = local_title(CLIP, rng=random.Random(1), lang="en",
+                            context="two kills through smoke")
+        first = title.split("\n\n")[0]
+        self.assertIn("two kills through smoke", first)
+        self.assertTrue(any(w in first.lower() for w in ("lucky", "cheating", "cheater")))
+        self.assertIn("#cs2", title)
+        self.assertIn("#fyp", title)
+        self.assertNotIn("chiteado", title.lower())
 
     def test_generate_title_falls_back_to_local_with_context(self):
         cfg = Config()

@@ -914,6 +914,36 @@ textarea:focus { border-color: rgba(255, 122, 26, 0.65); box-shadow: 0 0 0 3px r
 .mic-select:hover { border-color: rgba(255, 122, 26, 0.5); }
 .mic-select:focus { border-color: rgba(255, 122, 26, 0.65); box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.13); }
 .mic-select:disabled { opacity: 0.55; cursor: default; }
+.creds-modal { width: min(100%, 680px); max-height: min(92vh, 860px); }
+.creds-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 4px; }
+.creds-intro { margin-top: 2px; }
+.cred-section { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: rgba(255, 255, 255, 0.02); }
+.cred-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cred-title { font-weight: 800; font-size: clamp(13px, 1.3vw, 16px); color: #f2f6fb; }
+.cred-badge { font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); color: #8f9aaa; white-space: nowrap; }
+.cred-badge.on { color: #7ee2a8; border-color: rgba(126, 226, 168, 0.4); background: rgba(126, 226, 168, 0.08); }
+.cred-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cred-field { display: flex; flex-direction: column; gap: 5px; font-size: clamp(9.5px, 0.95vw, 12px); font-weight: 700; color: #9aa5b4; min-width: 0; }
+.cred-full { grid-column: 1 / -1; }
+.cred-input {
+  width: 100%;
+  background: #0a0e13;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  color: #f4f6f9;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: clamp(11px, 1.1vw, 14px);
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.cred-input:focus { border-color: rgba(255, 122, 26, 0.65); box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.13); }
+.cred-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cred-actions .big-btn { width: auto; padding: 9px 18px; }
+.tt-flow { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.cred-url-row { display: flex; gap: 8px; align-items: center; }
+.cred-url-row .cred-input { flex: 1 1 auto; min-width: 0; font-size: 11px; }
 .quota-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
 .quota-usage {
   font-size: clamp(11px, 1.1vw, 14px);
@@ -990,4 +1020,5 @@ textarea:focus { border-color: rgba(255, 122, 26, 0.65); box-shadow: 0 0 0 3px r
   .brand-text { display: none; }
   .conns { display: none; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cred-grid { grid-template-columns: 1fr; }
 }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es-AR">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,10 +21,13 @@
         </div>
         <div class="status" id="status" title="">
           <span class="dot idle" id="statusDot"></span>
-          <span class="status-text" id="statusText">Iniciando…</span>
+          <span class="status-text" id="statusText" data-i18n="app.starting">Starting…</span>
         </div>
         <div class="conns" id="conns"></div>
-        <button class="icon-btn" id="btnSettings" title="Configuración · micrófono y límite de espacio para los clips" aria-label="Configuración">
+        <button class="icon-btn" id="btnCreds" title="Accounts &amp; AI credentials (optional)" aria-label="Accounts and AI credentials" data-i18n-title="header.creds_tooltip" data-i18n-aria-label="header.creds_aria">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4l4 4M14 7l2 2"/></svg>
+        </button>
+        <button class="icon-btn" id="btnSettings" title="Settings · microphone, storage limit and language" aria-label="Settings" data-i18n-title="header.settings_tooltip" data-i18n-aria-label="header.settings_aria">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg>
         </button>
       </header>
@@ -32,11 +35,8 @@
         <div class="grid" id="grid"></div>
         <div class="empty" id="empty">
           <div class="empty-orb"><span>🎬</span></div>
-          <div class="empty-title">Todavía no hay clips</div>
-          <div class="empty-sub">
-            Abrí CS2 y jugá una partida de <b>Competitive</b>, <b>Premier</b> o <b>FACEIT</b>.<br>
-            Mientras esta app esté abierta, los clips se crean solos y aparecen acá.
-          </div>
+          <div class="empty-title" data-i18n="empty.title">No clips yet</div>
+          <div class="empty-sub" data-i18n-html="empty.sub_html">Open CS2 and play a <b>Competitive</b>, <b>Premier</b> or <b>FACEIT</b> match.<br>While this app is open, clips are created automatically and show up here.</div>
           <div class="empty-tags">
             <span class="tag ok">Competitive</span><span class="tag ok">Premier</span><span class="tag ok">FACEIT</span>
             <span class="tag no">Deathmatch</span><span class="tag no">1v1</span><span class="tag no">Workshop</span>
@@ -49,39 +49,39 @@
     <footer class="actions">
       <div class="actions-top">
         <div class="sel-info">
-          <div class="eyebrow" id="selEyebrow">CLIP SELECCIONADO</div>
-          <div class="sel-title" id="selTitle">Seleccioná un clip</div>
-          <div class="sel-meta" id="selMeta">Un clic para seleccionar · doble clic para reproducir</div>
+          <div class="eyebrow" id="selEyebrow" data-i18n="selection.eyebrow">SELECTED CLIP</div>
+          <div class="sel-title" id="selTitle" data-i18n="selection.title">Select a clip</div>
+          <div class="sel-meta" id="selMeta" data-i18n="selection.meta_hint">Click to select · double-click to play</div>
         </div>
         <div class="sel-actions">
-          <button class="ghost hl-btn" id="btnHighlights" disabled title="Deja solo los segundos alrededor de cada kill (estilo Allstar)">
-            ✂️ Acortar a highlights
+          <button class="ghost hl-btn" id="btnHighlights" disabled title="Keep only the seconds around each kill (Allstar style)" data-i18n-title="actions.highlights_title">
+            <span data-i18n="actions.highlights_btn">✂️ Cut to highlights</span>
           </button>
           <button class="ghost play-btn" id="btnPlay" disabled>
             <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.52.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2z"/></svg>
-            Reproducir
+            <span data-i18n="actions.play">Play</span>
           </button>
         </div>
       </div>
 
       <div class="opts">
         <label class="opt">
-          <span class="opt-label">Audio del clip</span>
+          <span class="opt-label" data-i18n="audio.label">Clip audio</span>
           <span class="select-wrap">
             <select id="optAudio" disabled>
-              <option value="game">Solo juego</option>
-              <option value="mic">Solo micrófono</option>
-              <option value="mix" selected>Juego + Micrófono</option>
-              <option value="mix_music">Juego + Mic + Música</option>
+              <option value="game" data-i18n="audio.game">Game only</option>
+              <option value="mic" data-i18n="audio.mic">Microphone only</option>
+              <option value="mix" selected data-i18n="audio.mix">Game + Microphone</option>
+              <option value="mix_music" data-i18n="audio.mix_music">Game + Mic + Music</option>
             </select>
           </span>
         </label>
         <label class="opt">
-          <span class="opt-label">Formato</span>
+          <span class="opt-label" data-i18n="format.label">Format</span>
           <span class="select-wrap">
             <select id="optFormat" disabled>
-              <option value="vertical" selected>Vertical 9:16 · TikTok / Reels</option>
-              <option value="horizontal">PC 16:9 · pantalla completa</option>
+              <option value="vertical" selected data-i18n="format.vertical">Vertical 9:16 · TikTok / Reels</option>
+              <option value="horizontal" data-i18n="format.horizontal">PC 16:9 · full screen</option>
             </select>
           </span>
         </label>
@@ -90,15 +90,15 @@
       <div class="btn-row">
         <button class="big-btn tiktok" id="btnTiktok" disabled>
           <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="currentColor" aria-hidden="true"><path d="M12.5 2.5h3a5.2 5.2 0 0 0 4.6 4.5v3a8.2 8.2 0 0 1-4.6-1.5v6.6a6.4 6.4 0 1 1-5.6-6.35v3.1a3.4 3.4 0 1 0 2.6 3.25V2.5z"/></svg>
-          Subir a TikTok
+          <span data-i18n="actions.upload_tiktok">Upload to TikTok</span>
         </button>
         <button class="big-btn instagram" id="btnInstagram" disabled>
           <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.15" fill="currentColor" stroke="none"/></svg>
-          Subir a Instagram
+          <span data-i18n="actions.upload_instagram">Upload to Instagram</span>
         </button>
         <button class="big-btn danger" id="btnDelete" disabled>
           <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
-          Eliminar
+          <span data-i18n="actions.delete">Delete</span>
         </button>
       </div>
     </footer>
@@ -111,14 +111,14 @@
             <div class="player-title" id="playerTitle"></div>
             <div class="player-meta" id="playerMeta"></div>
           </div>
-          <button class="close-btn" id="playerClose" title="Cerrar (Esc)">✕</button>
+          <button class="close-btn" id="playerClose" title="Close (Esc)" data-i18n-title="player.close_title">✕</button>
         </div>
         <div class="player-video-wrap">
           <video id="playerVideo" controls playsinline preload="metadata"></video>
           <div class="player-loader" id="playerLoader">
             <div class="spinner" id="playerSpinner"></div>
-            <div id="playerLoaderText">Preparando video…</div>
-            <button class="ghost hidden" id="playerRetry">Reintentar</button>
+            <div id="playerLoaderText" data-i18n="player.loading">Preparing video…</div>
+            <button class="ghost hidden" id="playerRetry" data-i18n="player.retry">Retry</button>
           </div>
         </div>
       </div>
@@ -130,34 +130,33 @@
         <div class="modal-head">
           <div class="plat-logo" id="pubLogo">TT</div>
           <div class="modal-titles">
-            <div class="modal-title" id="pubTitle">Subir a TikTok</div>
+            <div class="modal-title" id="pubTitle" data-i18n="publish.up_title_tiktok">Upload to TikTok</div>
             <div class="modal-sub" id="pubSub"></div>
             <div class="modal-opts" id="pubOpts"></div>
           </div>
-          <button class="close-btn" id="pubClose" title="Cerrar (Esc)">✕</button>
+          <button class="close-btn" id="pubClose" title="Close (Esc)" data-i18n-title="player.close_title">✕</button>
         </div>
         <div class="pub-warn hidden" id="pubWarn"></div>
         <div class="pub-label-row">
-          <span class="pub-label">Título / descripción</span>
+          <span class="pub-label" data-i18n="publish.caption_label">Title / description</span>
           <span class="pub-count" id="pubCount">0 / 2200</span>
         </div>
-        <textarea id="pubCaption" maxlength="2200" rows="6" spellcheck="true" placeholder="Escribí un título o generá uno con IA…"></textarea>
+        <textarea id="pubCaption" maxlength="2200" rows="6" spellcheck="true" placeholder="Write a title or generate one with AI…" data-i18n-placeholder="publish.caption_placeholder"></textarea>
         <div class="pub-row">
           <button class="ai-btn" id="pubAi">
             <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.3 5.3 1.9-5.3 1.9L12 16.9l-1.9-5.3-5.3-1.9 5.3-1.9L12 2.5zm6.6 11.2l1 2.8 2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1 1-2.8z"/></svg>
-            Generar título con IA
+            <span data-i18n="publish.ai_btn">Generate AI title</span>
           </button>
-          <input class="ai-ctx" id="pubAiCtx" type="text" maxlength="220" autocomplete="off" spellcheck="true" placeholder="Contexto opcional: ej. 2 kills a través del humo, salí mirando al tercero">
+          <input class="ai-ctx" id="pubAiCtx" type="text" maxlength="220" autocomplete="off" spellcheck="true" placeholder="Optional context: e.g. 2 kills through smoke, peeked the third one" data-i18n-placeholder="publish.ai_ctx_placeholder">
           <span class="ai-note" id="pubAiNote"></span>
         </div>
-        <div class="pub-pc-hint hidden" id="pubPcHint">
-          <b>¿Sin auditoría de TikTok?</b> El botón <b>Publicar en TikTok</b> manda el clip a la bandeja del celular.
-          Para publicar desde la PC, usá <b>Abrir TikTok Studio (PC)</b>: copia el título y te muestra el archivo para arrastrarlo.
+        <div class="pub-pc-hint hidden" id="pubPcHint" data-i18n-html="publish.pc_hint_html">
+          <b>No TikTok audit yet?</b> The <b>Publish to TikTok</b> button sends the clip to your phone's TikTok inbox. To publish from your PC, use <b>Open TikTok Studio (PC)</b>: it copies the title and shows the file for you to drag in.
         </div>
         <div class="pub-actions">
-          <button class="ghost pub-studio-btn hidden" id="pubStudio" title="Copia el título, abre TikTok Studio en el navegador y muestra el clip en el Explorador">Abrir TikTok Studio (PC)</button>
-          <button class="ghost" id="pubCancel">Cancelar</button>
-          <button class="big-btn" id="pubSubmit">Publicar</button>
+          <button class="ghost pub-studio-btn hidden" id="pubStudio" title="Copies the title, opens TikTok Studio in your browser and reveals the clip in Explorer" data-i18n-title="publish.studio_title"><span data-i18n="publish.studio_btn">Open TikTok Studio (PC)</span></button>
+          <button class="ghost" id="pubCancel" data-i18n="publish.cancel">Cancel</button>
+          <button class="big-btn" id="pubSubmit" data-i18n="publish.submit">Publish</button>
         </div>
       </div>
     </div>
@@ -168,56 +167,162 @@
         <div class="modal-head">
           <div class="confirm-icon" aria-hidden="true">🗑️</div>
           <div class="modal-titles">
-            <div class="modal-title">¿Eliminar este clip?</div>
-            <div class="confirm-text" id="confirmText">Se borra el video y no se puede recuperar.</div>
+            <div class="modal-title" data-i18n="confirm.title">Delete this clip?</div>
+            <div class="confirm-text" id="confirmText" data-i18n="confirm.text_default">The video is deleted and cannot be recovered.</div>
           </div>
         </div>
         <div class="confirm-actions">
-          <button class="ghost" id="confirmCancel">Cancelar</button>
-          <button class="big-btn danger big-compact" id="confirmOk">Sí, eliminar</button>
+          <button class="ghost" id="confirmCancel" data-i18n="confirm.cancel">Cancel</button>
+          <button class="big-btn danger big-compact" id="confirmOk" data-i18n="confirm.delete">Yes, delete</button>
         </div>
       </div>
     </div>
 
-    <!-- ===================== Settings modal (clip storage limit) ===================== -->
+    <!-- ===================== Settings modal (language, microphone, storage) ===================== -->
     <div class="overlay hidden" id="settingsOverlay">
       <div class="modal settings-modal">
         <div class="modal-head">
           <div class="confirm-icon" aria-hidden="true">⚙️</div>
           <div class="modal-titles">
-            <div class="modal-title">Configuración</div>
-            <div class="modal-sub">Micrófono y límite de espacio para los clips</div>
+            <div class="modal-title" data-i18n="settings.title">Settings</div>
+            <div class="modal-sub" data-i18n="settings.sub">Language, microphone and clip storage limit</div>
           </div>
-          <button class="close-btn" id="setClose" title="Cerrar (Esc)">✕</button>
+          <button class="close-btn" id="setClose" title="Close (Esc)" data-i18n-title="settings.close_title">✕</button>
+        </div>
+        <div class="mic-block">
+          <span class="pub-label" data-i18n="settings.language_label">Language</span>
+          <select id="setLang" class="mic-select" aria-label="Language">
+            <option value="en" data-i18n="settings.language_en">English</option>
+            <option value="es" data-i18n="settings.language_es">Español</option>
+          </select>
+          <div class="quota-hint" data-i18n="settings.language_hint">English is the default language. Spanish is available for the full UI and Spanish clip titles.</div>
         </div>
         <div class="mic-block">
           <div class="pub-label-row">
-            <span class="pub-label">Micrófono para los clips</span>
-            <button class="ghost mic-refresh" id="setMicRefresh" type="button" title="Volver a buscar micrófonos conectados">↻ Actualizar</button>
+            <span class="pub-label" data-i18n="settings.mic_label">Microphone for clips</span>
+            <button class="ghost mic-refresh" id="setMicRefresh" type="button" title="Scan connected microphones again" data-i18n-title="settings.mic_refresh_title" data-i18n="settings.mic_refresh">↻ Refresh</button>
           </div>
-          <select id="setMic" class="mic-select" aria-label="Micrófono para los clips">
-            <option value="default">Micrófono predeterminado de Windows</option>
+          <select id="setMic" class="mic-select" aria-label="Microphone for clips">
+            <option value="default" data-i18n="mic.default_name">Windows default microphone</option>
           </select>
-          <div class="quota-hint" id="setMicHint">Se usa para tu voz en los clips. Elegí el micrófono que usás y guardá; si OBS está abierto, cerralo y reabrí RoundReel para aplicar el cambio.</div>
+          <div class="quota-hint" id="setMicHint" data-i18n="settings.mic_hint">Used for your voice in clips (Game + Microphone). Applied on the next recording.</div>
         </div>
         <div class="quota-head">
-          <span class="pub-label">Uso actual de la carpeta de clips</span>
+          <span class="pub-label" data-i18n="settings.quota_usage_label">Current clip folder usage</span>
           <span class="quota-usage" id="quotaUsage">—</span>
         </div>
         <div class="quota-bar"><div class="quota-bar-fill" id="quotaBarFill"></div></div>
-        <label class="pub-label" for="setLimit">Límite total de clips (GB)</label>
+        <label class="pub-label" for="setLimit" data-i18n="settings.limit_label">Total clip limit (GB)</label>
         <div class="quota-input-row">
           <input type="number" id="setLimit" min="0" max="100000" step="1" inputmode="decimal" autocomplete="off" placeholder="50">
           <span class="quota-unit">GB</span>
         </div>
-        <div class="quota-hint">
-          Cuando los clips superan este límite, se borran automáticamente los <b>más viejos</b> (primero los más antiguos)
-          hasta volver a quedar por debajo. El clip más nuevo y los que se están subiendo no se tocan.
-          Poné <b>0</b> para no poner límite.
+        <div class="quota-hint" data-i18n-html="settings.limit_hint_html">
+          When clips exceed this limit, the <b>oldest</b> clips are deleted automatically until usage is under the limit. The newest clip and clips being uploaded are never touched. Set <b>0</b> for no limit.
         </div>
         <div class="pub-actions">
-          <button class="ghost" id="setCancel">Cancelar</button>
-          <button class="big-btn big-compact" id="setSave">Guardar límite</button>
+          <button class="ghost" id="setCancel" data-i18n="settings.cancel">Cancel</button>
+          <button class="big-btn big-compact" id="setSave" data-i18n="settings.save">Save settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== Accounts & AI modal ===================== -->
+    <div class="overlay hidden" id="credsOverlay">
+      <div class="modal creds-modal">
+        <div class="modal-head">
+          <div class="confirm-icon" aria-hidden="true">🔑</div>
+          <div class="modal-titles">
+            <div class="modal-title" data-i18n="creds.title">Accounts &amp; AI</div>
+            <div class="modal-sub" data-i18n="creds.sub">Optional connections for auto-posting and AI titles</div>
+          </div>
+          <button class="close-btn" id="credsClose" title="Close (Esc)" data-i18n-title="settings.close_title">✕</button>
+        </div>
+        <div class="creds-body">
+          <div class="quota-hint creds-intro" data-i18n="creds.intro">Publishing from your PC with TikTok Studio needs no credentials. Configure these only if you want automatic API posting or AI-generated titles. Secrets stay on this PC in the app data folder.</div>
+
+          <div class="cred-section">
+            <div class="cred-head">
+              <span class="cred-title" data-i18n="creds.ai_title">AI titles</span>
+              <span class="cred-badge" id="aiCredStatus"></span>
+            </div>
+            <div class="quota-hint" data-i18n="creds.ai_desc">Any OpenAI-compatible Chat Completions endpoint. Leave empty to use the built-in local title generator.</div>
+            <div class="cred-grid">
+              <label class="cred-field"><span data-i18n="creds.ai_base_label">API base URL</span>
+                <input id="aiBase" class="cred-input" type="url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field"><span data-i18n="creds.ai_model_label">Model</span>
+                <input id="aiModel" class="cred-input" type="text" placeholder="gpt-4o-mini" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.ai_key_label">API key</span>
+                <input id="aiKey" class="cred-input" type="password" autocomplete="new-password" spellcheck="false"></label>
+            </div>
+            <div class="quota-hint" data-i18n="creds.ai_key_hint">The key is stored only on this computer. It is never shown again after saving.</div>
+            <div class="cred-actions">
+              <button class="big-btn big-compact" id="aiSave" data-i18n="creds.ai_save">Save AI settings</button>
+            </div>
+          </div>
+
+          <div class="cred-section">
+            <div class="cred-head">
+              <span class="cred-title" data-i18n="creds.tt_title">TikTok API (optional)</span>
+              <span class="cred-badge" id="ttCredStatus"></span>
+            </div>
+            <div class="quota-hint" data-i18n="creds.tt_desc">Publish directly or send drafts to your TikTok inbox. Requires your own app at developers.tiktok.com with Login Kit + Content Posting API. You do NOT need this for Open TikTok Studio (PC).</div>
+            <div class="cred-grid">
+              <label class="cred-field"><span data-i18n="creds.tt_key_label">Client key</span>
+                <input id="ttKey" class="cred-input" type="text" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field"><span data-i18n="creds.tt_secret_label">Client secret</span>
+                <input id="ttSecret" class="cred-input" type="password" autocomplete="new-password" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.tt_redirect_label">Redirect URI (must match your TikTok app)</span>
+                <input id="ttRedirect" class="cred-input" type="url" placeholder="https://localhost/callback" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.tt_mode_label">Posting mode</span>
+                <select id="ttMode" class="mic-select">
+                  <option value="direct" data-i18n="creds.tt_mode_direct">Direct post (requires audited app)</option>
+                  <option value="inbox" data-i18n="creds.tt_mode_inbox">Send to TikTok inbox drafts</option>
+                </select></label>
+            </div>
+            <div class="cred-actions">
+              <button class="big-btn big-compact" id="ttStart" data-i18n="creds.tt_start">Connect TikTok</button>
+            </div>
+            <div class="tt-flow hidden" id="ttFlow">
+              <div class="quota-hint" data-i18n="creds.tt_flow_hint">1) Log in to TikTok in the browser window that opened and authorize the app. 2) Your browser will redirect to your Redirect URI (it may fail to load — that's normal). 3) Copy the full URL from the address bar and paste it here.</div>
+              <label class="cred-field cred-full"><span data-i18n="creds.tt_auth_url_label">Or open this URL manually</span>
+                <div class="cred-url-row">
+                  <input id="ttAuthUrl" class="cred-input" type="text" readonly>
+                  <button class="ghost mic-refresh" id="ttCopyUrl" type="button" data-i18n="creds.tt_copy_link">Copy URL</button>
+                </div>
+              </label>
+              <label class="cred-field cred-full"><span data-i18n="creds.tt_paste_label">Redirect URL (or just the code)</span>
+                <input id="ttRedirectPasted" class="cred-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste the full redirect URL here" data-i18n-placeholder="creds.tt_paste_placeholder"></label>
+              <div class="cred-actions">
+                <button class="big-btn big-compact" id="ttFinish" data-i18n="creds.tt_finish">Finish connection</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="cred-section">
+            <div class="cred-head">
+              <span class="cred-title" data-i18n="creds.ig_title">Instagram Graph API (optional)</span>
+              <span class="cred-badge" id="igCredStatus"></span>
+            </div>
+            <div class="quota-hint" data-i18n="creds.ig_desc">Publish Reels via the Instagram Graph API. Requires an Instagram Creator/Business account linked to a Facebook Page and your own Meta app. See docs/PUBLICAR.md.</div>
+            <div class="cred-grid">
+              <label class="cred-field"><span data-i18n="creds.ig_app_id_label">Meta App ID</span>
+                <input id="igAppId" class="cred-input" type="text" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field"><span data-i18n="creds.ig_app_secret_label">Meta App Secret</span>
+                <input id="igAppSecret" class="cred-input" type="password" autocomplete="new-password" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.ig_token_label">User access token (Graph API Explorer)</span>
+                <input id="igToken" class="cred-input" type="password" autocomplete="new-password" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.ig_page_id_label">Facebook Page ID (optional)</span>
+                <input id="igPageId" class="cred-input" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to auto-detect" data-i18n-placeholder="creds.ig_page_id_placeholder"></label>
+            </div>
+            <div class="cred-actions">
+              <button class="big-btn big-compact" id="igConnect" data-i18n="creds.ig_connect">Connect Instagram</button>
+            </div>
+          </div>
+
+          <div class="pub-actions">
+            <button class="ghost" id="credsDone" data-i18n="creds.close">Close</button>
+          </div>
         </div>
       </div>
     </div>

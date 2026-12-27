@@ -60,6 +60,8 @@ DEFAULTS: dict[str, Any] = {
         "dashboard_port": 8765,
         "data_dir": "",
         "media_dir": str(DEFAULT_MEDIA_DIR),
+        # UI and app messages: "en" (default) or "es" (Spanish).
+        "language": "en",
         "log_level": "INFO",
     },
     "capture": {
@@ -212,6 +214,11 @@ class Config:
             self.data_dir = USER_DIR / "data"
         self.overrides_path = self.data_dir / "overrides.json"
         self._overrides = read_json(self.overrides_path, {}) or {}
+        try:
+            from .i18n import set_language
+            set_language(self.get("app.language", "en"))
+        except Exception:
+            pass
 
     @property
     def media_dir(self) -> Path:

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import APP_NAME, __version__
 from .config import Config
+from .i18n import t
 from .dashboard import Dashboard
 from .engine import Engine
 from .gsi_server import GsiServer
@@ -132,8 +133,7 @@ class Cs2ClipsApp:
         self.gsi = GsiServer(str(gsi_cfg.get("host", "127.0.0.1")), int(gsi_cfg.get("port", 32123)),
                              str(gsi_cfg.get("token", "") or ""), self.engine.on_gsi)
         if not self.gsi.start():
-            self.engine.gsi_error = (f"No se pudo abrir el puerto {gsi_cfg.get('port')} "
-                                     f"({self.gsi.last_error}). ¿Otra app está usando ese puerto?")
+            self.engine.gsi_error = t("api.gsi_port_busy", port=gsi_cfg.get('port'), error=self.gsi.last_error)
         try:
             atomic_write_json(self.pid_path, {"pid": os.getpid(), "started_at": time.time(), "version": __version__})
         except Exception:
@@ -249,13 +249,12 @@ def run_app(open_window: bool = True) -> int:
         log.info("Auto-setup: %s", "; ".join(setup_result.get("messages") or []) or "nothing to do")
     except Exception:
         log.exception("auto_prepare failed")
-        setup_result = {"warnings": ["No se pudo completar la configuración automática (ver log)."]}
+        setup_result = {"warnings": [t("api.auto_setup_failed")], "obs_warning": t("api.auto_setup_failed")}
 
     app = Cs2ClipsApp(cfg)
     if not app.start_services():
-        msg = (f"No se pudo iniciar {APP_NAME}: el puerto {cfg.get('app.dashboard_port', 8765)} está ocupado "
-               f"o hay otra instancia abierta.\n\nCerrá otras ventanas de {APP_NAME} y volvé a intentar.\n\n"
-               f"Log: {Path(cfg.data_dir) / 'logs' / 'clipper.log'}")
+        msg = t("api.port_busy", app=APP_NAME, port=cfg.get('app.dashboard_port', 8765),
+                log=Path(cfg.data_dir) / 'logs' / 'clipper.log')
         log.error(msg)
         if sys.stdout is None:
             show_error_box(APP_NAME, msg)

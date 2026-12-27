@@ -16,6 +16,7 @@ from typing import Any
 import requests
 
 from .base import BasePlatform, UploadError
+from ..i18n import t
 from ..util import log
 
 GRAPH = "https://graph.facebook.com"
@@ -41,7 +42,7 @@ class InstagramPlatform(BasePlatform):
         if resp.status_code >= 400 or (isinstance(data, dict) and data.get("error")):
             err = (data or {}).get("error") if isinstance(data, dict) else None
             if isinstance(err, dict):
-                msg = err.get("message") or "error de Graph API"
+                msg = err.get("message") or t("instagram.graph_error")
                 code = err.get("code")
                 sub = err.get("error_subcode")
                 raise UploadError(f"Instagram: {msg}", code=f"{code}/{sub}", raw=data,
@@ -49,7 +50,7 @@ class InstagramPlatform(BasePlatform):
             raise UploadError(f"Instagram (HTTP {resp.status_code}): {resp.text[:250]}", code=f"http_{resp.status_code}",
                               retryable=resp.status_code >= 500 or resp.status_code == 429, raw=data)
         if not isinstance(data, dict):
-            raise UploadError("Respuesta inválida de Instagram", code="bad_response", retryable=True)
+            raise UploadError(t("instagram.bad_response"), code="bad_response", retryable=True)
         return data
 
     def _graph(self, method: str, path: str, *, token: str | None = None, params: dict | None = None,
@@ -61,7 +62,7 @@ class InstagramPlatform(BasePlatform):
             r = requests.request(method, GRAPH + path, params=params, json=json_body, data=data,
                                  headers=headers, timeout=timeout)
         except requests.RequestException as e:
-            raise UploadError(f"No se pudo conectar con Instagram: {e}", code="network", retryable=True)
+            raise UploadError(t("instagram.network_error", error=e), code="network", retryable=True)
         return self._parse(r)
 
     # ------------------------------------------------------------------ #
@@ -75,7 +76,7 @@ class InstagramPlatform(BasePlatform):
         try:
             r = requests.get(url, params=params, timeout=30)
         except requests.RequestException as e:
-            raise UploadError(f"No se pudo conectar con Facebook: {e}", code="network", retryable=True)
+            raise UploadError(t("instagram.network_error", error=e).replace("Instagram", "Facebook"), code="network", retryable=True)
         data = InstagramPlatform._parse(r)
         pages = data.get("data") or []
         candidates = [p for p in pages if (p.get("instagram_business_account") or {}).get("id") and p.get("access_token")]
@@ -84,11 +85,9 @@ class InstagramPlatform(BasePlatform):
             candidates = preferred or candidates
         if not candidates:
             raise UploadError(
-                "No encontré una Página de Facebook con una cuenta de Instagram profesional vinculada.",
+                t("instagram.no_linked_ig"),
                 code="no_linked_ig",
-                hint=("Pasá tu Instagram a cuenta Creador/Negocio y vinculala a una Página de Facebook "
-                      "(Instagram → Configuración → Herramientas empresariales y de creadores → Página), "
-                      "y asegurate de haber aprobado la app en el Graph API Explorer con la misma cuenta."),
+                hint=t("instagram.no_linked_ig_hint"),
                 raw=data,
             )
         p = candidates[0]
@@ -109,11 +108,11 @@ class InstagramPlatform(BasePlatform):
                 "fb_exchange_token": short_token,
             }, timeout=30)
         except requests.RequestException as e:
-            raise UploadError(f"No se pudo conectar con Facebook: {e}", code="network")
+            raise UploadError(t("instagram.network_error", error=e).replace("Instagram", "Facebook"), code="network")
         data = InstagramPlatform._parse(r)
         user_token = data.get("access_token")
         if not user_token:
-            raise UploadError("Facebook no devolvió un token de usuario", code="no_token", raw=data)
+            raise UploadError(t("instagram.no_user_token"), code="no_token", raw=data)
         expires_at = time.time() + float(data.get("expires_in") or 0) if data.get("expires_in") else None
         info = InstagramPlatform._fetch_page_and_ig(user_token, version, page_id=page_id)
         return {
@@ -126,8 +125,8 @@ class InstagramPlatform(BasePlatform):
         app_id, app_secret = sec.get("app_id"), sec.get("app_secret")
         user_token = sec.get("user_token")
         if not (app_id and app_secret and user_token):
-            raise UploadError("La sesión de Instagram expiró.", code="reauth",
-                              hint="Volvé a ejecutar: python -m clipper auth instagram")
+            raise UploadError(t("instagram.session_expired"), code="reauth",
+                              hint=t("instagram.hint_open_creds"))
         try:
             r = requests.get(f"{GRAPH}/{self.version}/oauth/access_token", params={
                 "grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret,
@@ -137,11 +136,11 @@ class InstagramPlatform(BasePlatform):
         except UploadError:
             raise
         except requests.RequestException as e:
-            raise UploadError(f"No se pudo conectar con Facebook: {e}", code="network", retryable=True)
+            raise UploadError(t("instagram.network_error", error=e).replace("Instagram", "Facebook"), code="network", retryable=True)
         new_token = data.get("access_token")
         if not new_token:
-            raise UploadError("No se pudo renovar el token de Instagram.", code="reauth",
-                              hint="Volvé a ejecutar: python -m clipper auth instagram")
+            raise UploadError(t("instagram.refresh_failed"), code="reauth",
+                              hint=t("instagram.hint_open_creds"))
         info = self._fetch_page_and_ig(new_token, self.version, page_id=sec.get("page_id"))
         sec.update(info)
         sec["user_token"] = new_token
@@ -152,8 +151,8 @@ class InstagramPlatform(BasePlatform):
     def _ensure_token(self) -> dict:
         sec = self.load_secrets()
         if not (sec.get("page_token") and sec.get("ig_user_id")):
-            raise UploadError("Instagram no está conectado.", code="not_configured",
-                              hint="Ejecutá: python -m clipper auth instagram (ver SETUP-PLATAFORMAS.md)")
+            raise UploadError(t("instagram.not_configured"), code="not_configured",
+                              hint=t("instagram.hint_open_creds"))
         exp = sec.get("user_token_expires_at")
         if exp and float(exp) - time.time() < 5 * 86400:
             try:
@@ -173,18 +172,18 @@ class InstagramPlatform(BasePlatform):
                               "username": sec.get("username") or "", "mode": "reels",
                               "detail": "", "expires_at": sec.get("user_token_expires_at")}
         if not sec.get("app_id"):
-            st["detail"] = "Falta configurar la app de Meta (python -m clipper auth instagram)"
+            st["detail"] = t("instagram.need_app")
             return st
         if not (sec.get("page_token") and sec.get("ig_user_id")):
-            st["detail"] = "Sin autorizar (python -m clipper auth instagram)"
+            st["detail"] = t("instagram.need_auth")
             return st
         st["configured"] = True
         exp = sec.get("user_token_expires_at")
         if exp and float(exp) < time.time():
-            st["detail"] = "Token vencido: reautorizá con python -m clipper auth instagram"
+            st["detail"] = t("instagram.expired_reauth")
             st["configured"] = False
         else:
-            st["detail"] = f"Reels · Página: {sec.get('page_name') or '-'}"
+            st["detail"] = t("instagram.detail", page=sec.get('page_name') or '-')
         return st
 
     # ------------------------------------------------------------------ #
@@ -196,7 +195,7 @@ class InstagramPlatform(BasePlatform):
         ig_id = sec["ig_user_id"]
         video_path = Path(video_path)
         if not video_path.exists():
-            raise UploadError("El archivo del clip no existe", code="missing_file")
+            raise UploadError(t("instagram.file_missing"), code="missing_file")
         size = video_path.stat().st_size
         caption = (caption or "").strip()[:2200]
 
@@ -205,7 +204,7 @@ class InstagramPlatform(BasePlatform):
         created = self._graph("POST", f"/{self.version}/{ig_id}/media", token=token, json_body=body)
         container_id = created.get("id")
         if not container_id:
-            raise UploadError("Instagram no devolvió el ID del contenedor", code="bad_response", raw=created)
+            raise UploadError(t("instagram.no_container"), code="bad_response", raw=created)
         upload_uri = created.get("uri") or f"{UPLOAD_HOST}/ig-api-upload/{self.version}/{container_id}"
 
         # 2) upload the bytes
@@ -219,11 +218,11 @@ class InstagramPlatform(BasePlatform):
                     "file_size": str(size),
                 })
         except requests.RequestException as e:
-            raise UploadError(f"Se cortó la subida a Instagram: {e}", code="network", retryable=True)
+            raise UploadError(t("instagram.upload_cut", error=e), code="network", retryable=True)
         up = self._parse(r)
         if up.get("success") is False or (up.get("debug_info") and not up.get("success")):
             dbg = up.get("debug_info") or {}
-            raise UploadError(f"Instagram rechazó el archivo: {dbg.get('message') or up}",
+            raise UploadError(t("instagram.rejected_file", message=dbg.get('message') or up),
                               code="upload_failed", raw=up, retryable=bool(dbg.get("retriable")))
 
         # 3) wait until the container is FINISHED
@@ -239,19 +238,19 @@ class InstagramPlatform(BasePlatform):
             if status_code == "FINISHED" or status_code == "PUBLISHED":
                 break
             if status_code in ("ERROR", "EXPIRED"):
-                raise UploadError(f"Instagram no pudo procesar el video ({status_code}): {st.get('status') or ''}",
+                raise UploadError(t("instagram.processing_failed", status=status_code) + (": " + str(st.get("status") or "") if st.get("status") else ""),
                                   code=f"container_{status_code.lower()}", raw=st)
             time.sleep(delay)
             delay = min(10.0, delay + 1.0)
         else:
-            raise UploadError("Instagram tardó demasiado en procesar el video.", code="timeout", retryable=True)
+            raise UploadError(t("instagram.timeout"), code="timeout", retryable=True)
 
         # 4) publish
         pub = self._graph("POST", f"/{self.version}/{ig_id}/media_publish", token=token,
                           data={"creation_id": container_id}, timeout=60)
         media_id = pub.get("id")
         if not media_id:
-            raise UploadError("Instagram no devolvió el ID publicado", code="bad_response", raw=pub)
+            raise UploadError(t("instagram.no_media_id"), code="bad_response", raw=pub)
 
         # 5) permalink (best effort)
         url = ""

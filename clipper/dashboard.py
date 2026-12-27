@@ -4,20 +4,25 @@ from __future__ import annotations
 import json
 import math
 import mimetypes
+import os
 import re
 import threading
 import time
 import traceback
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import APP_NAME, __version__, obs_config
-from .ai_titles import generate_title
+from .ai_titles import _resolve_api_key, generate_title
 from .config import PROJECT_DIR, media_path
+from .i18n import get_language, messages as i18n_messages, normalize_lang, set_language, t
 from .media import highlight_segments, output_dims
 from .quota import clips_dir_bytes
 from .tiktok_pc import open_tiktok_studio
+from .uploads.base import UploadError
+from .uploads.tiktok import DEFAULT_SCOPES, TikTokPlatform
 from .util import is_process_running, log
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -67,6 +72,12 @@ class PlatformStatusCache:
         with self._lock:
             return self._data
 
+    def refresh(self, data: dict) -> None:
+        with self._lock:
+            self._data = data
+            self._at = time.time()
+        self._event.set()
+
     def stop(self) -> None:
         self._stop.set()
         self._event.set()
@@ -84,6 +95,7 @@ class Dashboard:
         self.on_quit = on_quit
         self.on_show_window = on_show_window
         self.platform_cache = PlatformStatusCache(uploads)
+        self.tiktok_oauth: dict | None = None
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
         self.last_ui_seen = time.time()
@@ -172,6 +184,7 @@ class Dashboard:
             "ok": True,
             "app": APP_NAME,
             "version": __version__,
+            "language": get_language(),
             "now": time.time(),
             "engine": self.engine.get_status(),
             "platforms": self.platform_cache.get(force=force_platforms),
@@ -191,6 +204,48 @@ class Dashboard:
             "used_bytes": used,
             "used_gb": round(used / (1024 ** 3), 3),
         }
+
+    def integrations_payload(self) -> dict:
+        """Non-sensitive view of AI / TikTok / Instagram configuration."""
+        cfg = self.cfg
+        ai = cfg.section("ai")
+        try:
+            tt_sec = self.uploads.get("tiktok").load_secrets()
+        except Exception:
+            tt_sec = {}
+        try:
+            ig_sec = self.uploads.get("instagram").load_secrets()
+        except Exception:
+            ig_sec = {}
+        return {
+            "language": get_language(),
+            "ai": {
+                "api_base": str(ai.get("api_base") or ""),
+                "model": str(ai.get("model") or ""),
+                "has_key": bool(_resolve_api_key(ai)),
+            },
+            "tiktok": {
+                "client_key": str(tt_sec.get("client_key") or ""),
+                "redirect_uri": str(tt_sec.get("redirect_uri") or "https://localhost/callback"),
+                "has_secret": bool(tt_sec.get("client_secret")),
+                "has_token": bool(tt_sec.get("access_token") or tt_sec.get("refresh_token")),
+                "mode": str(cfg.get("tiktok.mode", "direct") or "direct"),
+            },
+            "instagram": {
+                "app_id": str(ig_sec.get("app_id") or ""),
+                "page_id": str(ig_sec.get("page_id") or ""),
+                "has_secret": bool(ig_sec.get("app_secret")),
+                "has_token": bool(ig_sec.get("user_token") or ig_sec.get("page_token")),
+                "username": str(ig_sec.get("username") or ""),
+                "page_name": str(ig_sec.get("page_name") or ""),
+            },
+            "platforms": self.platform_cache.get(force=False),
+        }
+
+    def refresh_platform_status(self) -> dict:
+        data = self.uploads.status()
+        self.platform_cache.refresh(data)
+        return data
 
 
 def shutil_free_gb(cfg) -> float:
@@ -271,6 +326,11 @@ class ApiHandler(BaseHTTPRequestHandler):
             return self._serve_static("favicon.ico")
         if path == "/api/ping":
             return self._send_json({"ok": True, "app": APP_NAME})
+        if path == "/api/i18n":
+            lang = normalize_lang(query.get("lang", [get_language()])[0])
+            return self._send_json({"ok": True, "lang": lang, "messages": i18n_messages(lang)})
+        if path == "/api/integrations":
+            return self._send_json({"ok": True, **self.ctx.integrations_payload()})
         if path == "/api/mics":
             selected = obs_config.resolve_mic_device_id(self.ctx.cfg)
             return self._send_json({
@@ -304,22 +364,30 @@ class ApiHandler(BaseHTTPRequestHandler):
                 if self.ctx.on_show_window:
                     threading.Thread(target=self.ctx.on_show_window, daemon=True).start()
                 return self._send_json({"ok": True, "has_window": bool(self.ctx.on_show_window)})
+            if path == "/api/integrations/ai":
+                return self._save_ai_settings(body)
+            if path == "/api/auth/instagram":
+                return self._auth_instagram(body)
+            if path == "/api/auth/tiktok/start":
+                return self._auth_tiktok_start(body)
+            if path == "/api/auth/tiktok/complete":
+                return self._auth_tiktok_complete(body)
             if path == "/api/settings":
                 resp: dict = {"ok": True}
                 if "max_total_gb" in body:
                     try:
                         v = float(body.get("max_total_gb"))
                     except (TypeError, ValueError):
-                        return self._error(400, "Número inválido")
+                        return self._error(400, t("api.invalid_number"))
                     if not math.isfinite(v) or v < 0:
-                        return self._error(400, "El límite debe ser 0 o mayor")
+                        return self._error(400, t("api.limit_nonneg"))
                     v = min(v, 100000.0)
                     self.ctx.cfg.set_override("clips.max_total_gb", round(v, 2))
                     self.ctx.worker.enqueue({"type": "quota"})
                 if "mic_device_id" in body:
                     mic = str(body.get("mic_device_id") or "").strip()
                     if mic != obs_config.MIC_DEFAULT and not obs_config._MIC_ENDPOINT_RE.match(mic):
-                        return self._error(400, "Micrófono inválido")
+                        return self._error(400, t("api.invalid_mic"))
                     self.ctx.cfg.set_override("obs.mic_device_id", mic or obs_config.MIC_DEFAULT)
                     resp["mic_id"] = obs_config.resolve_mic_device_id(self.ctx.cfg)
                     resp["mic_name"] = obs_config.mic_device_name(resp["mic_id"])
@@ -335,9 +403,20 @@ class ApiHandler(BaseHTTPRequestHandler):
                             resp["mic_applied"] = bool(exists)
                             resp["mic_changed"] = bool(changed)
                         except Exception as e:
-                            log.warning("No se pudo aplicar el micrófono: %s", e)
+                            log.warning("Could not apply microphone: %s", e)
                             resp["mic_applied"] = False
                             resp["mic_error"] = str(e)
+                if "language" in body:
+                    old_lang = get_language()
+                    lang = normalize_lang(body.get("language"))
+                    self.ctx.cfg.set_override("app.language", lang)
+                    set_language(lang)
+                    try:
+                        self.ctx.refresh_platform_status()
+                    except Exception:
+                        pass
+                    resp["language"] = lang
+                    resp["language_changed"] = (lang != old_lang)
                 resp["quota"] = self.ctx.quota_info()
                 return self._send_json(resp)
             m = re.match(r"^/api/clip/([^/]+)/(preview|caption|ai_title|upload|studio|highlight|delete)$", path)
@@ -420,11 +499,127 @@ class ApiHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return  # browser cancelled/seeked the video: normal
 
+    # -- credentials / integrations -----------------------------------------
+    def _save_ai_settings(self, body: dict):
+        base = str(body.get("api_base") or "").strip()
+        model = str(body.get("model") or "").strip()
+        key = str(body.get("api_key") or "").strip()
+        if len(base) > 500 or len(model) > 200 or len(key) > 500:
+            return self._error(400, t("api.invalid_number"))
+        if base and not (base.startswith("http://") or base.startswith("https://")):
+            return self._error(400, t("api.invalid_ai_base"))
+        cfg = self.ctx.cfg
+        cfg.set_override("ai.api_base", base)
+        cfg.set_override("ai.model", model)
+        if key:
+            cfg.set_override("ai.api_key", key)
+        elif body.get("clear_key"):
+            cfg.set_override("ai.api_key", "")
+        ai = self.ctx.integrations_payload()["ai"]
+        return self._send_json({"ok": True, "message": t("api.ai_saved"), "ai": ai})
+
+    def _auth_instagram(self, body: dict):
+        plat = self.ctx.uploads.get("instagram")
+        sec = plat.load_secrets()
+        app_id = str(body.get("app_id") or "").strip() or str(sec.get("app_id") or "")
+        app_secret = str(body.get("app_secret") or "").strip() or str(sec.get("app_secret") or "")
+        token = str(body.get("token") or "").strip()
+        page_id = str(body.get("page_id") or "").strip() or str(sec.get("page_id") or "")
+        if not (app_id and app_secret and token):
+            return self._error(400, t("api.instagram_required"))
+        version = str(self.ctx.cfg.get("instagram.api_version", "v23.0") or "v23.0")
+        try:
+            data = plat.build_secrets_from_short_token(token, app_id, app_secret, version, page_id=page_id or None)
+        except UploadError as e:
+            return self._error(400, e.user_message())
+        except Exception as e:
+            return self._error(400, str(e))
+        sec.update(data)
+        sec["api_version"] = version
+        plat.save_secrets(sec)
+        fresh = self.ctx.refresh_platform_status()
+        return self._send_json({"ok": True, "message": t("creds.ig_connected"),
+                                "platform": fresh.get("instagram"), "platforms": fresh})
+
+    def _auth_tiktok_start(self, body: dict):
+        plat = self.ctx.uploads.get("tiktok")
+        sec = plat.load_secrets()
+        client_key = str(body.get("client_key") or "").strip() or str(sec.get("client_key") or "")
+        client_secret = str(body.get("client_secret") or "").strip() or str(sec.get("client_secret") or "")
+        redirect_uri = (str(body.get("redirect_uri") or "").strip()
+                        or str(sec.get("redirect_uri") or "https://localhost/callback"))
+        scopes = str(body.get("scopes") or sec.get("scopes") or DEFAULT_SCOPES)
+        mode = str(body.get("mode") or "").strip().lower()
+        if mode in ("direct", "inbox"):
+            self.ctx.cfg.set_override("tiktok.mode", mode)
+        if not (client_key and client_secret):
+            return self._error(400, t("api.tiktok_start_required"))
+        try:
+            url, state, verifier = TikTokPlatform.build_authorize_url(client_key, redirect_uri, scopes)
+        except Exception as e:
+            return self._error(400, str(e))
+        sec.update({"client_key": client_key, "client_secret": client_secret,
+                    "redirect_uri": redirect_uri, "scopes": scopes})
+        plat.save_secrets(sec)
+        self.ctx.tiktok_oauth = {
+            "state": state, "verifier": verifier, "client_key": client_key,
+            "client_secret": client_secret, "redirect_uri": redirect_uri,
+            "scopes": scopes, "at": time.time(),
+        }
+        try:
+            opened = bool(webbrowser.open(url, new=2))
+        except Exception:
+            opened = False
+        return self._send_json({"ok": True, "auth_url": url, "redirect_uri": redirect_uri, "opened": opened})
+
+    def _auth_tiktok_complete(self, body: dict):
+        pasted = str(body.get("redirect") or body.get("url") or body.get("code") or "").strip()
+        if not pasted:
+            return self._error(400, t("api.tiktok_redirect_required"))
+        pending = getattr(self.ctx, "tiktok_oauth", None)
+        if not isinstance(pending, dict) or time.time() - float(pending.get("at") or 0) > 1200:
+            return self._error(400, t("api.tiktok_no_pending"))
+        code = pasted
+        if "code=" in pasted or "error=" in pasted or pasted.startswith("http"):
+            qs = parse_qs(urlparse(pasted).query)
+            if qs.get("error"):
+                detail = (qs.get("error_description") or qs.get("error") or ["error"])[0]
+                return self._error(400, t("tiktok.oauth_rejected", msg=detail))
+            code = (qs.get("code") or [""])[0]
+        if not code:
+            return self._error(400, t("api.tiktok_redirect_required"))
+        plat = self.ctx.uploads.get("tiktok")
+        try:
+            data = TikTokPlatform.exchange_code(pending["client_key"], pending["client_secret"], code,
+                                                pending["redirect_uri"], pending["verifier"])
+        except UploadError as e:
+            return self._error(400, e.user_message())
+        except Exception as e:
+            return self._error(400, str(e))
+        now = time.time()
+        sec = plat.load_secrets()
+        sec.update({
+            "client_key": pending["client_key"], "client_secret": pending["client_secret"],
+            "redirect_uri": pending["redirect_uri"], "scopes": pending["scopes"],
+            "access_token": data["access_token"],
+            "access_token_expires_at": now + float(data.get("expires_in") or 86400),
+            "refresh_token": data.get("refresh_token"),
+            "refresh_token_expires_at": now + float(data.get("refresh_expires_in") or 31536000),
+            "open_id": data.get("open_id"),
+            "scope": data.get("scope") or pending["scopes"],
+            "token_type": data.get("token_type"),
+        })
+        plat.save_secrets(sec)
+        self.ctx.tiktok_oauth = None
+        fresh = self.ctx.refresh_platform_status()
+        return self._send_json({"ok": True, "message": t("creds.tt_connected"),
+                                "platform": fresh.get("tiktok"), "platforms": fresh})
+
     # -- clip actions ------------------------------------------------------
     def _get_clip_or_404(self, clip_id: str) -> dict | None:
         clip = self.ctx.library.get_clip(clip_id)
         if clip is None:
-            self._error(404, "Clip no encontrado")
+            self._error(404, t("api.clip_not_found"))
             return None
         return clip
 
@@ -447,13 +642,13 @@ class ApiHandler(BaseHTTPRequestHandler):
                                         "key": key})
         if clip.get("render_state") == "error" and body.get("retry") is not True:
             return self._send_json({"ok": True, "ready": False, "key": key,
-                                    "error": clip.get("render_error") or "No se pudo renderizar el clip"})
+                                    "error": clip.get("render_error") or t("api.render_failed_default")})
         rec = clip.get("recording")
         if not rec or not media_path(self.ctx.cfg, rec).exists():
-            return self._send_json({"ok": False, "error": "La grabación original de este clip ya no está disponible."})
+            return self._send_json({"ok": False, "error": t("api.recording_unavailable")})
         if is_process_running(str(self.ctx.cfg.get("capture.game_exe", "cs2.exe"))):
             return self._send_json({"ok": True, "ready": False, "key": key,
-                                    "error": "Cerrá CS2 para renderizar este clip (así no te baja los FPS)."})
+                                    "error": t("api.cs2_running_render_blocked")})
         self.ctx.worker.request_render(clip_id, fmt, audio)
         return self._send_json({"ok": True, "ready": False, "key": key})
 
@@ -463,7 +658,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         caption = str(body.get("caption") or "").strip()[:2200]
         if not caption:
-            return self._error(400, "El título no puede estar vacío")
+            return self._error(400, t("api.caption_required"))
         c = self.ctx.library.update_clip(clip_id, caption=caption)
         return self._send_json({"ok": True, "caption": c.get("caption") if c else caption})
 
@@ -521,7 +716,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         audio = body.get("audio") if body.get("audio") in VALID_AUDIO else (clip.get("audio") or "mix")
         caption = str(body.get("caption") or "").strip()[:2200] or (clip.get("caption") or "")
         if not caption:
-            return self._error(400, "Escribí un título antes de abrir TikTok Studio")
+            return self._error(400, t("api.title_required_studio"))
 
         def _mut(c: dict):
             c["caption"] = caption
@@ -550,12 +745,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         platform = str(body.get("platform") or "").lower()
         if platform not in ("tiktok", "instagram"):
-            return self._error(400, "Plataforma inválida")
+            return self._error(400, t("api.platform_invalid"))
         fmt = body.get("format") if body.get("format") in VALID_FORMATS else (clip.get("format") or "vertical")
         audio = body.get("audio") if body.get("audio") in VALID_AUDIO else (clip.get("audio") or "mix")
         caption = str(body.get("caption") or "").strip()[:2200] or (clip.get("caption") or "")
         if not caption:
-            return self._error(400, "Escribí un título antes de publicar")
+            return self._error(400, t("api.title_required_publish"))
 
         def _mut(c: dict):
             c["caption"] = caption
@@ -576,5 +771,5 @@ class ApiHandler(BaseHTTPRequestHandler):
     def _action_delete(self, clip_id: str, body: dict):
         ok = self.ctx.worker.delete_clip(clip_id)
         if not ok:
-            return self._error(404, "Clip no encontrado")
+            return self._error(404, t("api.clip_not_found"))
         return self._send_json({"ok": True})

@@ -12,6 +12,7 @@ from . import media
 from .captions import build_caption
 from .config import media_path
 from .highlights import build_clip_defs
+from .i18n import t
 from .media import MediaError, RenderCancelled
 from .quota import enforce_clip_quota
 from .tiktok_pc import open_tiktok_studio
@@ -82,10 +83,10 @@ class Worker(threading.Thread):
                     self._current = f"Abriendo TikTok Studio ({job.get('clip_id')})"
                     self._studio_job(job)
                 elif kind == "backfill":
-                    self._current = "Generando versiones PC 16:9 faltantes"
+                    self._current = t("worker.task_generate_missing")
                     self._backfill_variants()
                 elif kind == "quota":
-                    self._current = "Revisando límite de espacio"
+                    self._current = t("worker.task_quota")
                     enforce_clip_quota(self.cfg, self.library)
             except Exception as e:
                 log.exception("Worker job %s failed", kind)
@@ -94,7 +95,7 @@ class Worker(threading.Thread):
                     if cid and plat:
                         self.library.set_post_result(cid, plat, {
                             "status": "failed", "at": time.time(),
-                            "error": f"Error inesperado: {e}", "code": "worker_error"})
+                            "error": t("worker.unexpected_error", error=e), "code": "worker_error"})
                 elif kind == "render":
                     self.library.mutate_clip(job["clip_id"], lambda c: c.update(
                         {"render_state": "error", "render_error": str(e)[:400]}))
@@ -259,7 +260,7 @@ class Worker(threading.Thread):
             self._render_variant(clip_id, fmt, audio, cancel_check=self._cancel_auto_render)
         except RenderCancelled:
             self.library.mutate_clip(clip_id, lambda c: c.update(
-                {"render_state": "error", "render_error": "Render cancelado porque se abrió CS2"}))
+                {"render_state": "error", "render_error": t("worker.render_cancelled_cs2")}))
             log.info("Render %s (%s) deferred (CS2 started or app closing)", clip_id, fmt)
         except MediaError as e:
             self.library.mutate_clip(clip_id, lambda c: c.update(
@@ -289,11 +290,11 @@ class Worker(threading.Thread):
                 if same_res and same_cut:
                     return p
         if not clip.get("recording"):
-            raise MediaError("La grabación original de este clip ya no está disponible")
+            raise MediaError(t("worker.source_unavailable"))
         rec_abs = media_path(cfg, clip["recording"])
         if not rec_abs.exists():
             self.library.update_clip(clip_id, source_deleted=True)
-            raise MediaError("La grabación original de este clip ya no está disponible (se borró por retención)")
+            raise MediaError(t("worker.source_deleted"))
         prob = media.probe(cfg, rec_abs)
         fname = media.variant_filename(fmt, audio)
         out_rel = f"clips/{clip_id}/{fname}"
@@ -384,7 +385,7 @@ class Worker(threading.Thread):
         try:
             video = self._render_variant(clip_id, fmt, audio)
             if video is None:
-                raise MediaError("El clip fue eliminado")
+                raise MediaError(t("worker.clip_removed"))
             clip = self.library.get_clip(clip_id)
             if clip is None:
                 return
@@ -411,11 +412,11 @@ class Worker(threading.Thread):
             log.warning("Publish %s to %s failed: %s (%s)", clip_id, platform, e.user_message(), e.code)
         except MediaError as e:
             self.library.set_post_result(clip_id, platform, {
-                "status": "failed", "at": time.time(), "error": f"No se pudo preparar el video: {e}", "code": "render_failed"})
+                "status": "failed", "at": time.time(), "error": t("worker.render_failed_prepare", error=e), "code": "render_failed"})
             log.warning("Publish %s: render failed: %s", clip_id, e)
         except Exception as e:
             self.library.set_post_result(clip_id, platform, {
-                "status": "failed", "at": time.time(), "error": f"Error inesperado: {e}", "code": "publish_error"})
+                "status": "failed", "at": time.time(), "error": t("worker.unexpected_error", error=e), "code": "publish_error"})
             log.exception("Publish %s crashed", clip_id)
 
     # ------------------------------------------------------------------ #

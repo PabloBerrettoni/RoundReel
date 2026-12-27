@@ -1,48 +1,56 @@
-# Publicar en TikTok e Instagram (opcional)
+# Publishing to TikTok and Instagram (optional)
 
-RoundReel **no necesita ninguna API** para funcionar ni para publicar desde la PC con **Abrir TikTok Studio (PC)**. Esta guía es solo para quien quiera publicación directa automática o subir a Instagram Reels por Graph API.
+RoundReel **does not need any API credentials** to work or to publish from your PC with **Open TikTok Studio (PC)**. This guide is only for direct automatic posting or Instagram Reels via the Graph API.
 
-Los tokens se guardan solo en tu PC, en `data\secrets\` (o `%LOCALAPPDATA%\RoundReel\data\secrets` si usás el `.exe`).
+The easiest way to configure credentials is inside RoundReel: click the **key icon** in the top bar (**Accounts & AI**) and use the TikTok, Instagram and AI sections. Secrets are stored only on your PC in `data\secrets\` (or `%LOCALAPPDATA%\RoundReel\data\secrets` when using the `.exe`). The CLI commands below do the same thing for source installs.
+
+*Versión en español: [`PUBLICAR.es.md`](PUBLICAR.es.md).*
 
 ---
 
 ## TikTok
 
-### Opción A: TikTok Studio en PC (recomendada, sin API)
+### Option A: TikTok Studio on PC (recommended, no API)
 
-1. Iniciá sesión en [tiktok.com](https://www.tiktok.com) en tu navegador.
-2. En RoundReel seleccioná el clip → **Subir a TikTok** → **Abrir TikTok Studio (PC)**.
-3. RoundReel copia el título, abre TikTok Studio y te muestra el MP4 en el Explorador: arrastralo, pegá el título con `Ctrl+V` y publicá.
+1. Log in to [tiktok.com](https://www.tiktok.com) in your browser.
+2. In RoundReel select a clip → **Upload to TikTok** → **Open TikTok Studio (PC)**.
+3. RoundReel copies the title, opens TikTok Studio and reveals the MP4 in Explorer: drag it into the page, paste the title with `Ctrl+V` and publish.
 
-### Opción B: Content Posting API (avanzada)
+### Option B: Content Posting API (advanced)
 
-1. Creá una app en [developers.tiktok.com](https://developers.tiktok.com) con **Login Kit** y **Content Posting API**.
-2. Configurá un Redirect URI (por ejemplo `https://example.com/callback`) y pedí los scopes `user.info.basic`, `video.upload` y `video.publish`.
-3. Autorizá tu cuenta:
+1. Create an app at [developers.tiktok.com](https://developers.tiktok.com) with **Login Kit** and **Content Posting API**.
+2. Add a Redirect URI (for example `https://localhost/callback`) and request the scopes `user.info.basic`, `video.upload` and `video.publish`.
+3. In RoundReel open **Accounts & AI → TikTok API (optional)**, enter the Client Key, Client Secret and the same Redirect URI, choose the posting mode and click **Connect TikTok**:
+   - Log in to TikTok in the browser window that opens, authorize the app.
+   - The browser redirects to your Redirect URI (it may show an error page — normal). Copy the full URL from the address bar and paste it into the modal → **Finish connection**.
+   - **Inbox mode** (`Send to TikTok inbox drafts`): works without TikTok audit; the clip goes to your TikTok inbox and you confirm it in the app.
+   - **Direct mode** (`Direct post`): requires an audited app; publishes straight to your profile.
+
+From the command line (source install) the same connection is also available:
 
 ```powershell
-python -m clipper auth tiktok --client-key TU_CLIENT_KEY --client-secret TU_CLIENT_SECRET --redirect-uri https://example.com/callback
+python -m clipper auth tiktok --client-key TU_CLIENT_KEY --client-secret TU_CLIENT_SECRET --redirect-uri https://localhost/callback
 ```
-
-- Sin auditoría de TikTok, usa `mode = "inbox"` en `config.toml` → `[tiktok]` (el clip llega a tu bandeja de TikTok para confirmar en el celular), o dejá `mode = "direct"` con `fallback_to_inbox = true`.
-- Con auditoría aprobada, `mode = "direct"` publica directo en tu perfil.
 
 ---
 
-## Instagram (Graph API, avanzada)
+## Instagram (Graph API, advanced)
 
-Requisitos:
+Requirements:
 
-1. Cuenta de Instagram profesional (Creador o Negocio) vinculada a una Página de Facebook.
-2. Una app de Meta en [developers.facebook.com](https://developers.facebook.com) con el producto de Instagram API y permisos `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`.
-3. Un token de usuario generado en Graph API Explorer con esos permisos.
+1. Instagram **Creator/Business** account linked to a Facebook Page.
+2. A Meta app at [developers.facebook.com](https://developers.facebook.com) with the Instagram API product and permissions `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`.
+3. A user access token generated in Graph API Explorer with those permissions.
 
-Luego:
+Then either:
+
+- In RoundReel open **Accounts & AI → Instagram Graph API (optional)**, fill in the Meta App ID, App Secret, user access token and (optional) Page ID, and click **Connect Instagram**; or
+- From the source CLI:
 
 ```powershell
 python -m clipper auth instagram --app-id TU_APP_ID --app-secret TU_APP_SECRET --token TU_TOKEN
 ```
 
-El token se canjea por uno de larga duración (la app lo renueva sola mientras la uses). Después el botón **Subir a Instagram** publica el clip vertical como Reel.
+RoundReel exchanges the short-lived token for a long-lived one (~60 days) and finds the Page linked to your professional Instagram account. The app refreshes it automatically while you use it.
 
-> Nota: para usuarios que solo tienen el `.exe` (sin Python), la forma simple de subir a Instagram es exportar/renderizar el clip y subirlo manualmente desde la app de Instagram o el navegador. La conexión por API es para usuarios técnicos.
+> Note: if you only have the `.exe` (no Python), the Instagram API is configured through the in-app **Accounts & AI** modal. TikTok Studio on PC remains the zero-credential option for TikTok.

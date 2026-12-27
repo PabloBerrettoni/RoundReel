@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 import requests
 
 from .base import BasePlatform, UploadError
+from ..i18n import t
 from ..util import log
 
 AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
@@ -69,7 +70,7 @@ class TikTokPlatform(BasePlatform):
             msg = ""
             if isinstance(data, dict):
                 msg = data.get("error_description") or data.get("error") or str(data)[:300]
-            raise UploadError(f"TikTok rechazó el código de autorización: {msg or r.text[:300]}",
+            raise UploadError(t("tiktok.oauth_rejected", msg=msg or r.text[:300]),
                               code="oauth_exchange_failed", raw=data)
         return data
 
@@ -90,8 +91,7 @@ class TikTokPlatform(BasePlatform):
 
     def _refresh(self, sec: dict) -> dict:
         if not sec.get("refresh_token"):
-            raise UploadError("La sesión de TikTok expiró y no hay refresh token.",
-                              code="reauth", hint="Volvé a ejecutar: python -m clipper auth tiktok")
+            raise UploadError(t("tiktok.reauth_needed"), code="reauth", hint=t("tiktok.hint_open_creds"))
         r = requests.post(TOKEN_URL, data={
             "client_key": sec.get("client_key", ""),
             "client_secret": sec.get("client_secret", ""),
@@ -104,9 +104,9 @@ class TikTokPlatform(BasePlatform):
             data = {}
         if r.status_code >= 400 or "access_token" not in data:
             raise UploadError(
-                "No se pudo renovar la sesión de TikTok.",
+                t("tiktok.refresh_failed"),
                 code="reauth",
-                hint="Volvé a ejecutar: python -m clipper auth tiktok",
+                hint=t("tiktok.hint_open_creds"),
             )
         now = time.time()
         sec["access_token"] = data["access_token"]
@@ -123,15 +123,13 @@ class TikTokPlatform(BasePlatform):
     def _ensure_token(self) -> dict:
         sec = self.load_secrets()
         if not sec.get("access_token"):
-            raise UploadError("TikTok no está conectado.",
-                              code="not_configured",
-                              hint="Ejecutá: python -m clipper auth tiktok (ver SETUP-PLATAFORMAS.md)")
+            raise UploadError(t("tiktok.not_connected"), code="not_configured",
+                              hint=t("tiktok.hint_open_creds"))
         if self._expired(sec.get("access_token_expires_at"), 120) or not sec.get("refresh_token"):
             if sec.get("refresh_token") and not self._expired(sec.get("refresh_token_expires_at"), 0):
                 sec = self._refresh(sec)
             elif self._expired(sec.get("access_token_expires_at"), 0):
-                raise UploadError("La sesión de TikTok expiró.",
-                                  code="reauth", hint="Volvé a ejecutar: python -m clipper auth tiktok")
+                raise UploadError(t("tiktok.session_expired"), code="reauth", hint=t("tiktok.hint_open_creds"))
         return sec
 
     def _api(self, method: str, path: str, token: str, *, params: dict | None = None,
@@ -142,7 +140,7 @@ class TikTokPlatform(BasePlatform):
                                  headers={"Authorization": f"Bearer {token}",
                                           "Content-Type": "application/json; charset=UTF-8"})
         except requests.RequestException as e:
-            raise UploadError(f"No se pudo conectar con TikTok: {e}", code="network", retryable=True)
+            raise UploadError(t("tiktok.network_error", error=e), code="network", retryable=True)
         try:
             body = r.json()
         except Exception:
@@ -151,15 +149,15 @@ class TikTokPlatform(BasePlatform):
             err = ((body or {}).get("error") or {}) if isinstance(body, dict) else {}
             code = str(err.get("code") or f"http_{r.status_code}")
             msg = str(err.get("message") or r.text[:300])
-            raise UploadError(f"TikTok ({r.status_code}): {msg}", code=code, raw=body,
+            raise UploadError(t("tiktok.api_error", status=r.status_code, message=msg), code=code, raw=body,
                               retryable=r.status_code >= 500 or r.status_code == 429 or code == "internal")
         if isinstance(body, dict):
             err = body.get("error") or {}
             code = str(err.get("code") or "ok")
             if code != "ok":
-                raise UploadError(f"TikTok: {err.get('message') or code}", code=code, raw=body)
+                raise UploadError(t("tiktok.api_error", status="API", message=err.get('message') or code), code=code, raw=body)
         if not isinstance(body, dict):
-            raise UploadError("Respuesta inválida de TikTok", code="bad_response", retryable=True)
+            raise UploadError(t("tiktok.bad_response"), code="bad_response", retryable=True)
         return body
 
     # ------------------------------------------------------------------ #
@@ -172,25 +170,25 @@ class TikTokPlatform(BasePlatform):
                               "mode": "direct", "detail": "", "expires_at": sec.get("access_token_expires_at")}
         scopes = self._scopes(sec)
         if not sec.get("client_key"):
-            st["detail"] = "Falta configurar la app de TikTok (python -m clipper auth tiktok)"
+            st["detail"] = t("tiktok.need_app")
             return st
         if not sec.get("access_token") and not sec.get("refresh_token"):
-            st["detail"] = "Sin autorizar (python -m clipper auth tiktok)"
+            st["detail"] = t("tiktok.need_auth")
             return st
         if sec.get("refresh_token") and self._expired(sec.get("refresh_token_expires_at"), 0) and \
                 self._expired(sec.get("access_token_expires_at"), 0):
-            st["detail"] = "Sesión vencida: volvé a autorizar"
+            st["detail"] = t("tiktok.expired_reauth")
             return st
         mode = self._effective_mode(sec)
         st["mode"] = mode
         if mode == "direct":
             st["configured"] = True
-            st["detail"] = "Publicación directa (requiere app auditada por TikTok)"
+            st["detail"] = t("tiktok.direct_detail")
         elif mode == "inbox":
             st["configured"] = True
-            st["detail"] = "Borradores: el clip llega a tu bandeja de TikTok y lo publicás desde la app"
+            st["detail"] = t("tiktok.inbox_detail")
         else:
-            st["detail"] = "El token no tiene los permisos video.publish / video.upload"
+            st["detail"] = t("tiktok.missing_scopes")
             return st
         try:
             info = self._api("POST", "/v2/post/publish/creator_info/query/", sec["access_token"], json_body={}, timeout=15)
@@ -201,7 +199,7 @@ class TikTokPlatform(BasePlatform):
             st["privacy_options"] = data.get("privacy_level_options") or []
         except UploadError as e:
             if e.code in ("access_token_invalid",):
-                st["detail"] = "Token inválido o vencido"
+                st["detail"] = t("tiktok.invalid_token")
             else:
                 st["detail"] = st["detail"]  # keep, connectivity hiccup shouldn't disconnect
         return st
@@ -230,7 +228,7 @@ class TikTokPlatform(BasePlatform):
                 f.seek(first)
                 data = f.read(length)
                 if len(data) != length:
-                    raise UploadError("No se pudo leer el video completo para subirlo", code="read_error")
+                    raise UploadError(t("tiktok.read_failed"), code="read_error")
                 r = requests.put(upload_url, data=data, timeout=180, headers={
                     "Content-Type": "video/mp4",
                     "Content-Length": str(length),
@@ -240,7 +238,7 @@ class TikTokPlatform(BasePlatform):
                     progress(i + 1, count)
                 if r.status_code not in (200, 201, 206):
                     raise UploadError(
-                        f"TikTok rechazó el chunk {i + 1}/{count} (HTTP {r.status_code}): {r.text[:200]}",
+                        t("tiktok.chunk_failed", i=i + 1, n=count, status=r.status_code, body=r.text[:200]),
                         code=f"upload_http_{r.status_code}", retryable=r.status_code >= 500 or r.status_code == 429)
                 if r.status_code == 206 and i == count - 1 and count > 1:
                     pass  # some servers answer 206 for the last partial chunk; poll will tell
@@ -262,11 +260,11 @@ class TikTokPlatform(BasePlatform):
                 return data
             if status == "FAILED":
                 reason = data.get("fail_reason") or "unknown"
-                raise UploadError(f"TikTok falló al publicar: {reason}", code=str(reason), raw=data,
+                raise UploadError(t("tiktok.upload_failed", reason=reason), code=str(reason), raw=data,
                                   retryable=reason in ("internal", "video_pull_failed", "picture_pull_failed"))
             time.sleep(delay)
             delay = min(6.0, delay + 0.5)
-        raise UploadError(f"TikTok sigue procesando el video ({last.get('status')}); revisá tu perfil en la app.",
+        raise UploadError(t("tiktok.processing", status=last.get('status')),
                           code="timeout", retryable=True, raw=last)
 
     def upload(self, video_path: str | Path, caption: str, progress=None) -> dict:
@@ -274,10 +272,10 @@ class TikTokPlatform(BasePlatform):
         token = sec["access_token"]
         video_path = Path(video_path)
         if not video_path.exists():
-            raise UploadError("El archivo del clip no existe", code="missing_file")
+            raise UploadError(t("tiktok.file_missing"), code="missing_file")
         size = video_path.stat().st_size
         if size <= 0:
-            raise UploadError("El archivo del clip está vacío", code="empty_file")
+            raise UploadError(t("tiktok.file_empty"), code="empty_file")
         scopes = self._scopes(sec)
         pref_mode = str(self.cfg.get("tiktok.mode", "direct") or "direct").lower()
         caption = (caption or "").strip()[:2200]
@@ -286,9 +284,9 @@ class TikTokPlatform(BasePlatform):
             if "video.publish" not in scopes:
                 if "video.upload" in scopes:
                     return self._upload_inbox(sec, video_path, size, progress)
-                raise UploadError("El token de TikTok no tiene el permiso video.publish.",
+                raise UploadError(t("tiktok.no_publish_scope"),
                                   code="scope_not_authorized",
-                                  hint="Volvé a autorizar incluyendo video.publish (o usá mode='inbox').")
+                                  hint=t("tiktok.hint_publish_scope"))
             try:
                 return self._upload_direct(sec, video_path, size, caption)
             except UploadError as e:
@@ -300,14 +298,13 @@ class TikTokPlatform(BasePlatform):
                     return res
                 if unaudited:
                     raise UploadError(
-                        "TikTok rechazó la publicación pública porque tu app todavía no pasó la auditoría de Content Posting.",
+                        t("tiktok.unaudited"),
                         code=e.code,
-                        hint=("Podés aplicar a la auditoría en developers.tiktok.com → Content Posting API, "
-                              "o poner mode = \"inbox\" en config.toml y autorizar con video.upload para mandar borradores."),
+                        hint=t("tiktok.hint_unaudited"),
                         raw=e.raw)
                 if e.code == "privacy_level_option_mismatch":
-                    raise UploadError(f"TikTok no permite el nivel de privacidad configurado ({self.cfg.get('tiktok.privacy_level')}).",
-                                      code=e.code, hint="Revisá tiktok.privacy_level en config.toml.", raw=e.raw)
+                    raise UploadError(t("tiktok.privacy_error", level=self.cfg.get('tiktok.privacy_level')),
+                                      code=e.code, hint=t("tiktok.hint_privacy"), raw=e.raw)
                 raise
         return self._upload_inbox(sec, video_path, size, progress)
 
@@ -320,7 +317,7 @@ class TikTokPlatform(BasePlatform):
         wanted = str(self.cfg.get("tiktok.privacy_level", "PUBLIC_TO_EVERYONE") or "PUBLIC_TO_EVERYONE")
         if wanted not in options:
             raise UploadError(
-                f"TikTok no ofrece el nivel '{wanted}' para esta cuenta (opciones: {', '.join(options)}).",
+                t("tiktok.privacy_error", level=wanted) + f" ([{', '.join(options)}])",
                 code="privacy_level_option_mismatch", raw=data)
         post_info = {
             "title": caption,
@@ -337,7 +334,7 @@ class TikTokPlatform(BasePlatform):
         d = init.get("data") or {}
         publish_id, upload_url = d.get("publish_id"), d.get("upload_url")
         if not publish_id or not upload_url:
-            raise UploadError("TikTok no devolvió la URL de subida", code="bad_response", raw=init)
+            raise UploadError(t("tiktok.no_upload_url"), code="bad_response", raw=init)
         self._upload_chunks(upload_url, video_path, size)
         status = self._wait_status(token, publish_id, expect_inbox=False)
         ids = status.get("publicaly_available_post_id") or status.get("publically_available_post_id") or []
@@ -354,9 +351,9 @@ class TikTokPlatform(BasePlatform):
         d = init.get("data") or {}
         publish_id, upload_url = d.get("publish_id"), d.get("upload_url")
         if not publish_id or not upload_url:
-            raise UploadError("TikTok no devolvió la URL de subida (inbox)", code="bad_response", raw=init)
+            raise UploadError(t("tiktok.no_upload_url"), code="bad_response", raw=init)
         self._upload_chunks(upload_url, video_path, size, progress)
         status = self._wait_status(token, publish_id, expect_inbox=True)
         return {"post_id": publish_id, "publish_id": publish_id, "url": "", "mode": "inbox",
                 "privacy": "draft", "status": status.get("status") or "SEND_TO_USER_INBOX",
-                "note": "El clip quedó en tu bandeja de TikTok: abrí la app y tocá Publicar."}
+                "note": t("tiktok.share_note")}

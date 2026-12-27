@@ -13,6 +13,8 @@ dashboard_port = 8765
 data_dir = ""
 # empty = default Videos\RoundReel (or Videos\RoundReel next to the exe if portable)
 media_dir = ""
+# "en" = English (default) or "es" = Español
+language = "en"
 log_level = "INFO"
 
 [capture]

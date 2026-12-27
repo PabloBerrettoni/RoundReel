@@ -19,6 +19,7 @@ from pathlib import Path
 from . import media, obs_config
 from .config import media_path
 from .events import GsiTracker
+from .i18n import t
 from .obs_ws import ObsClient, ObsError
 from .util import (atomic_write_json, ensure_dir, is_process_running, kill_process, log,
                    read_json)
@@ -288,14 +289,14 @@ class Engine:
 
         if not self.cfg.get("obs.enabled", True):
             sess["status"] = "error"
-            sess["obs_error"] = "OBS desactivado en la configuración"
+            sess["obs_error"] = t("engine.obs_disabled")
             self._finish_failed_start(sess)
             return
 
         ok = self._obs_start_recording(sess)
         if not ok:
             sess["status"] = "error"
-            sess["obs_error"] = self.obs_error or "OBS no pudo iniciar la grabación"
+            sess["obs_error"] = self.obs_error or t("engine.obs_start_failed")
             self._finish_failed_start(sess)
             log.warning("Session %s failed to start recording: %s", sid, sess["obs_error"])
             self._next_start_after = _now() + 25.0
@@ -427,8 +428,7 @@ class Engine:
 
         exe = Path(str(self.cfg.get("obs.exe", "")))
         if not exe.exists():
-            self.obs_error = ("No encontré OBS Studio. Instalalo desde https://obsproject.com "
-                              "y reabrí RoundReel (o ajustá obs.exe en config.toml).")
+            self.obs_error = t("setup.obs_exe_not_found")
             return False
         ws = obs_config.read_obs_ws_config()
         host = str(self.cfg.get("obs.ws_host", "127.0.0.1"))
@@ -447,7 +447,7 @@ class Engine:
                 self.obs_started_by_us = True
                 log.info("Launched OBS (pid %s)", self.obs_proc.pid)
             except Exception as e:
-                self.obs_error = f"No se pudo abrir OBS: {e}"
+                self.obs_error = t("engine.obs_open_failed", error=e)
                 return False
         else:
             self.obs_started_by_us = False
@@ -458,7 +458,7 @@ class Engine:
         client = None
         while time.time() < deadline and not self.stop_event.is_set():
             if self.obs_proc is not None and self.obs_proc.poll() is not None:
-                last_err = f"OBS se cerró al iniciar (código {self.obs_proc.returncode})"
+                last_err = t("engine.obs_exited", code=self.obs_proc.returncode)
                 break
             try:
                 client = ObsClient(host, port, password, on_event=self._on_obs_event,
@@ -472,10 +472,9 @@ class Engine:
 
         if client is None:
             if already_running:
-                self.obs_error = ("OBS ya estaba abierto pero no pude conectarme por WebSocket. "
-                                  "Cerrá OBS y abrí la app de nuevo (el servidor WebSocket debe estar habilitado).")
+                self.obs_error = t("engine.obs_ws_already_open")
             else:
-                self.obs_error = f"No pude conectar con OBS: {last_err}"
+                self.obs_error = t("engine.obs_ws_connect_failed", error=last_err)
             self._kill_our_obs()
             return False
 
@@ -511,13 +510,12 @@ class Engine:
         if prof is None:
             client.close()
             self._kill_our_obs()
-            self.obs_error = f"OBS no terminó de iniciar: {ready_err or last_err or 'sin respuesta'}"
+            self.obs_error = t("engine.obs_not_ready", error=ready_err or last_err or "-")
             return False
         if prof != want_profile:
             client.close()
             self._kill_our_obs()
-            self.obs_error = (f"OBS está abierto con el perfil '{prof}' (no con '{want_profile}'). "
-                              "Cerrá OBS y abrí la app otra vez.")
+            self.obs_error = t("engine.obs_profile_mismatch", profile=prof, want=want_profile)
             return False
         if coll != want_coll:
             try:
@@ -569,7 +567,7 @@ class Engine:
                 # double-check: maybe the event raced or OBS is still active
                 st = client.get_record_status()
                 if not st.get("outputActive"):
-                    raise ObsError("OBS no confirmó el inicio de la grabación")
+                    raise ObsError(t("engine.obs_record_not_started"))
                 data = {}
             else:
                 data = res[1] or {}
@@ -633,7 +631,7 @@ class Engine:
             except Exception as e:
                 error = str(e)
         else:
-            error = "Se perdió la conexión con OBS"
+            error = t("engine.obs_disconnected")
             t_end = time.time()
 
         if not path:
@@ -660,9 +658,9 @@ class Engine:
                     last_exc = e
                     time.sleep(0.4)
             if prob is None:
-                error = error or f"No se pudo leer la grabación: {last_exc}"
+                error = error or t("engine.record_read_failed", error=last_exc)
         else:
-            error = error or "No se encontró el archivo de grabación de OBS"
+            error = error or t("engine.record_not_found")
 
         sess["rec_ended_at"] = t_end
         if abs_path is not None and prob is not None:
@@ -676,7 +674,7 @@ class Engine:
                 sess["obs_warning"] = error
         else:
             sess["status"] = "error"
-            sess["obs_error"] = error or "Grabación fallida"
+            sess["obs_error"] = error or t("engine.recording_failed")
         self.obs_state = "idle"
 
     def _kill_our_obs(self) -> None:
@@ -720,7 +718,7 @@ class Engine:
                 if isinstance(meta, dict) and meta.get("status") in ("starting", "recording"):
                     meta["status"] = "interrupted"
                     meta["ended_at"] = meta.get("ended_at") or time.time()
-                    meta["obs_error"] = meta.get("obs_error") or "La app se cerró durante la grabación"
+                    meta["obs_error"] = meta.get("obs_error") or t("engine.app_closed_recording")
                     atomic_write_json(f, meta)
                     self.library.add_session(self._session_summary(meta))
             except Exception:

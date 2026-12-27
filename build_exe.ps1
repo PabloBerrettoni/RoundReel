@@ -22,6 +22,7 @@ foreach ($b in @("bin\ffmpeg.exe", "bin\ffprobe.exe")) {
   --icon "assets\icon.ico" `
   --version-file "assets\version_info.txt" `
   --add-data "clipper\web;clipper\web" `
+  --add-data "clipper\locales;clipper\locales" `
   --add-data "assets;assets" `
   --add-binary "bin\ffmpeg.exe;bin" `
   --add-binary "bin\ffprobe.exe;bin" `

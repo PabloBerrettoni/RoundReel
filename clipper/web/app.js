@@ -4,6 +4,9 @@
 
   const $ = (sel) => document.querySelector(sel);
 
+  let I18N = {};
+  let LANG = "en";
+
   const MAP_NAMES = {
     de_mirage: "Mirage", de_inferno: "Inferno", de_dust2: "Dust 2", de_nuke: "Nuke",
     de_overpass: "Overpass", de_ancient: "Ancient", de_anubis: "Anubis", de_vertigo: "Vertigo",
@@ -28,11 +31,59 @@
     publishing: null,      // {platform, clipId}
     confirming: false,
     quota: null,           // {max_gb, used_bytes, used_gb}
+    integrations: null,
     toastTimer: null,
     pollTimer: null,
     stale: false,
     pollFailures: 0,
   };
+
+  // ------------------------------------------------------------------ //
+  // i18n
+  // ------------------------------------------------------------------ //
+  function t(key, vars) {
+    let s = Object.prototype.hasOwnProperty.call(I18N, key) ? I18N[key] : key;
+    if (vars) {
+      s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+    }
+    return s;
+  }
+
+  function applyStaticI18n() {
+    document.documentElement.lang = LANG;
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const k = el.getAttribute("data-i18n");
+      if (k && I18N[k] != null) el.textContent = t(k);
+    });
+    document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-html");
+      if (k && I18N[k] != null) el.innerHTML = t(k);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-title");
+      if (k && I18N[k] != null) el.title = t(k);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-placeholder");
+      if (k && I18N[k] != null) el.placeholder = t(k);
+    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-aria-label");
+      if (k && I18N[k] != null) el.setAttribute("aria-label", t(k));
+    });
+  }
+
+  async function loadI18n() {
+    try {
+      const r = await fetch("/api/i18n", { cache: "no-store" });
+      const data = await r.json();
+      if (data && data.ok && data.messages) {
+        I18N = data.messages;
+        LANG = data.lang || "en";
+      }
+    } catch (e) { /* keep English inline fallback */ }
+    applyStaticI18n();
+  }
 
   // ------------------------------------------------------------------ //
   // Helpers
@@ -66,14 +117,15 @@
   function displayDur(c) {
     return (c && c.highlight_cut && c.highlight_duration != null) ? c.highlight_duration : (c ? c.duration : 0);
   }
-  function modeLabel(m) { return MODE_LABEL[String(m || "").toLowerCase()] || (m ? String(m) : "Partida"); }
-  function fmtLabel(fmt) { return fmt === "horizontal" ? "PC 16:9" : "Vertical 9:16"; }
+  function modeLabel(m) { return MODE_LABEL[String(m || "").toLowerCase()] || (m ? String(m) : t("meta.match")); }
+  function fmtLabel(fmt) { return fmt === "horizontal" ? t("format.short_horizontal") : t("format.short_vertical"); }
+  function killsText(n) { return t(n === 1 ? "meta.kill_one" : "meta.kill_many", { n }); }
   function audioText(c) {
     const a = currentAudio(c);
-    if (a === "game") return "Solo audio del juego";
-    if (a === "mic") return "Solo micrófono";
-    if (a === "mix_music") return "Juego + Mic + Música";
-    return "Juego + Micrófono";
+    if (a === "game") return t("audio.text_game");
+    if (a === "mic") return t("audio.text_mic");
+    if (a === "mix_music") return t("audio.text_mix_music");
+    return t("audio.text_mix");
   }
 
   async function api(path, { method = "GET", body = null } = {}) {
@@ -112,13 +164,13 @@
     try {
       const url = "/api/state" + (forcePlatforms ? "?force_platforms=1" : "");
       const st = await fetch(url, { cache: "no-store" }).then((r) => r.json());
-      if (!st || st.ok === false) throw new Error("estado inválido");
+      if (!st || st.ok === false) throw new Error(t("status.invalid_state"));
       S.pollFailures = 0;
       applyState(st);
     } catch (e) {
       S.pollFailures++;
       if (S.pollFailures >= 3) {
-        setStatus("err", "Sin conexión con la app… reintentando");
+        setStatus("err", t("status.offline"));
       }
     }
   }
@@ -157,28 +209,29 @@
     const map = mapName(live.map || (s && s.map));
 
     if (e.obs_state && ["launching", "connecting", "starting"].includes(e.obs_state) && s) {
-      return setStatus("busy", `Preparando grabación en ${mapName(s.map)}…`);
+      return setStatus("busy", t("status.preparing_session", { map: mapName(s.map) }));
     }
     if (e.recording_active) {
-      const ronda = live.round != null ? ` · ronda ${live.round}` : "";
-      return setStatus("rec", `GRABANDO · ${map} · ${live.score_ct ?? 0}-${live.score_t ?? 0}${ronda} · ${live.kills ?? 0} kills`);
+      const round = live.round != null ? t("status.round", { round: live.round }) : "";
+      return setStatus("rec", t("status.recording", {
+        map, ct: live.score_ct ?? 0, t: live.score_t ?? 0, round, kills: live.kills ?? 0,
+      }));
     }
     if (e.obs_error) return setStatus("err", `OBS: ${e.obs_error}`, e.obs_error);
     if (e.gsi_error) return setStatus("err", `GSI: ${e.gsi_error}`, e.gsi_error);
-    if (s) return setStatus("busy", `Partida detectada en ${mapName(s.map)} · preparando…`);
-    if (pending > 0) return setStatus("busy", `Creando clips… (${pending} tarea${pending === 1 ? "" : "s"} en cola)`);
-    if (!e.cs2_running) {
-      return setStatus("idle", "Abrí CS2 y jugá Competitive, Premier o FACEIT: se graba solo mientras esta app esté abierta");
-    }
+    if (s) return setStatus("busy", t("status.match_preparing", { map: mapName(s.map) }));
+    if (pending > 0) return setStatus("busy", t("status.creating_clips", { n: pending }));
+    if (!e.cs2_running) return setStatus("idle", t("status.idle"));
     if (live.in_match && !live.clippable) {
-      return setStatus("warn", `No se graba: ${modeLabel(live.mode)} en ${mapName(live.map)} · solo Competitive, Premier o FACEIT`);
+      return setStatus("warn", t("status.not_recorded", { mode: modeLabel(live.mode), map: mapName(live.map) }));
     }
     const age = e.last_gsi_age;
     if (live.in_match && live.clippable) {
-      return setStatus("ok", `Partida detectada · ${mapName(live.map)} · ${live.phase === "warmup" ? "calentamiento" : `${live.score_ct ?? 0}-${live.score_t ?? 0}`}`);
+      const phase = live.phase === "warmup" ? t("status.warmup") : `${live.score_ct ?? 0}-${live.score_t ?? 0}`;
+      return setStatus("ok", t("status.match_detected", { map: mapName(live.map), phase }));
     }
-    if (age == null || age > 20) return setStatus("warn", "CS2 abierto — esperando datos del juego… (si no cambia, reiniciá CS2)");
-    return setStatus("ok", "CS2 abierto — entrá a una partida para grabar");
+    if (age == null || age > 20) return setStatus("warn", t("status.cs2_no_data"));
+    return setStatus("ok", t("status.cs2_open"));
   }
 
   function updateConns(st) {
@@ -189,8 +242,8 @@
       const info = plats[p] || {};
       const on = !!info.configured;
       const label = p === "tiktok" ? "TikTok" : "IG";
-      const title = info.detail || (on ? "Conectado" : "Sin conectar");
-      parts.push(`<span class="chip ${on ? "on" : "off"}" title="${esc(title)}">${label}</span>`);
+      const title = info.detail || (on ? t("conns.connected") : t("conns.disconnected"));
+      parts.push(`<span class="chip ${on ? "on" : "off"}" data-creds="1" title="${esc(title)}">${label}</span>`);
     }
     wrap.innerHTML = parts.join("");
   }
@@ -251,7 +304,7 @@
       const subBits = [];
       if (c.kills_count > 1) subBits.push(`${c.kills_count}K`);
       if (c.weapon) subBits.push(c.weapon);
-      if (c.headshots > 0) subBits.push(`${c.headshots} HS`);
+      if (c.headshots > 0) subBits.push(t("meta.hs", { n: c.headshots }));
       const firstLine = String(c.caption || "").split("\n")[0];
       return `<div class="card${sel}" data-id="${esc(c.id)}" tabindex="0" title="${esc(firstLine)}">
         <div class="thumb">${thumb}</div>
@@ -282,20 +335,22 @@
   function updateSelectionUI() {
     const c = selectedClip();
     const has = !!c;
-    $("#selTitle").textContent = has ? `${KIND_LABEL[c.kind] || c.title} en ${mapName(c.map)}` : "Seleccioná un clip";
+    $("#selTitle").textContent = has
+      ? t("selection.title_sel", { kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map) })
+      : t("selection.title");
     if (has) {
       const bits = [];
-      bits.push(`${c.kills_count} kill${c.kills_count === 1 ? "" : "s"}`);
-      if (c.headshots > 0) bits.push(`${c.headshots} HS`);
-      bits.push(c.weapon || "gun");
+      bits.push(killsText(c.kills_count || 0));
+      if (c.headshots > 0) bits.push(t("meta.hs", { n: c.headshots }));
+      bits.push(c.weapon || t("meta.weapon"));
       bits.push(modeLabel(c.mode));
       bits.push(audioText(c));
       bits.push(fmtLabel(currentFormat(c)));
       $("#selMeta").textContent = bits.join(" · ");
-      $("#selEyebrow").textContent = c.auto_selected ? "CLIP SELECCIONADO · DESTACADO" : "CLIP SELECCIONADO";
+      $("#selEyebrow").textContent = c.auto_selected ? t("selection.eyebrow_auto") : t("selection.eyebrow");
     } else {
-      $("#selMeta").textContent = "Un clic para seleccionar · doble clic para reproducir";
-      $("#selEyebrow").textContent = "CLIP SELECCIONADO";
+      $("#selMeta").textContent = t("selection.meta_hint");
+      $("#selEyebrow").textContent = t("selection.eyebrow");
     }
     const selAudio = $("#optAudio"), selFormat = $("#optFormat");
     selAudio.disabled = !has;
@@ -309,7 +364,7 @@
     if (hlBtn) {
       hlBtn.disabled = !has;
       hlBtn.classList.toggle("on", !!(has && c.highlight_cut));
-      hlBtn.textContent = (has && c.highlight_cut) ? "✓ Highlights ON · desactivar" : "✂️ Acortar a highlights";
+      hlBtn.textContent = (has && c.highlight_cut) ? t("actions.highlights_on") : t("actions.highlights_btn");
     }
     $("#btnTiktok").disabled = !has;
     $("#btnInstagram").disabled = !has;
@@ -319,7 +374,7 @@
     const opt = selAudio.querySelector('option[value="mix_music"]');
     if (opt) {
       opt.disabled = !musicAvail;
-      opt.textContent = musicAvail ? "Juego + Mic + Música" : "Juego + Mic + Música (sin música)";
+      opt.textContent = musicAvail ? t("audio.mix_music") : t("audio.mix_music_nomusic");
     }
     if (has && !musicAvail && currentAudio(c) === "mix_music") {
       S.overridesAudio[c.id] = "mix";
@@ -347,10 +402,19 @@
     video.removeAttribute("src");
     video.load();
     S.player = { clipId, waiting: true, error: null };
-    $("#playerTitle").textContent = `${KIND_LABEL[c.kind] || c.title} en ${mapName(c.map)} · ${c.weapon || ""}`;
-    $("#playerMeta").textContent = `${c.kills_count} kill${c.kills_count === 1 ? "" : "s"}${c.headshots ? ` · ${c.headshots} HS` : ""} · ${fmtDur(displayDur(c))}${c.highlight_cut ? " · modo highlights ✂️" : ""} · ${audioText(c)} · ${fmtLabel(currentFormat(c))}`;
+    const title = t("selection.title_sel", { kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map) });
+    $("#playerTitle").textContent = `${title} · ${c.weapon || ""}`;
+    const metaBits = [
+      killsText(c.kills_count || 0),
+      ...(c.headshots ? [t("meta.hs", { n: c.headshots })] : []),
+      fmtDur(displayDur(c)),
+      ...(c.highlight_cut ? [t("meta.highlights_mode")] : []),
+      audioText(c),
+      fmtLabel(currentFormat(c)),
+    ];
+    $("#playerMeta").textContent = metaBits.join(" · ");
     $("#playerOverlay").classList.remove("hidden");
-    setLoader("Preparando video…");
+    setLoader(t("player.preparing"));
     try {
       const res = await api(`/api/clip/${encodeURIComponent(clipId)}/preview`, {
         method: "POST",
@@ -363,9 +427,9 @@
         return playUrl(res.url + (res.url.includes("?") ? "&" : "?") + "v=" + bust);
       }
       if (res.error) return playerError(res.error);
-      setLoader("Renderizando clip… esto tarda unos segundos");
+      setLoader(t("player.rendering"));
     } catch (e) {
-      playerError(e.message || "No se pudo abrir el clip");
+      playerError(e.message || t("player.open_failed"));
     }
   }
 
@@ -397,7 +461,7 @@
         // from its media cache when the same variant was re-rendered (e.g. highlights on/off).
         return playUrl("/media/" + v.file + "?v=" + encodeURIComponent(v.rendered_at || Date.now()));
       }
-      if (c.render_state === "error") return playerError(c.render_error || "No se pudo renderizar el clip");
+      if (c.render_state === "error") return playerError(c.render_error || t("player.render_failed"));
     }
   }
 
@@ -417,7 +481,7 @@
     const oldDur = c.duration;
     const oldLabel = btn.textContent;
     btn.disabled = true;
-    btn.textContent = enable ? "Recortando…" : "Cambiando…";
+    btn.textContent = enable ? t("actions.player_trimming") : t("actions.player_updating");
     try {
       const res = await api(`/api/clip/${encodeURIComponent(c.id)}/highlight`, {
         method: "POST", body: { enabled: enable },
@@ -436,15 +500,15 @@
       S.sig = "";
       updateSelectionUI();
       if (enable && res.highlight_duration) {
-        toast(`Highlights activados: ${fmtDur(oldDur)} → ${fmtDur(res.highlight_duration)} (tocá Reproducir para verlo)`, 4800);
+        toast(t("toast.hl_on", { old: fmtDur(oldDur), new: fmtDur(res.highlight_duration) }), 4800);
       } else if (!enable) {
-        toast("Highlights desactivados: vuelve el clip completo", 3600);
+        toast(t("toast.hl_off"), 3600);
       }
       loadState();
     } catch (e) {
       btn.disabled = false;
       btn.textContent = oldLabel;
-      toast("No se pudo cambiar el recorte: " + e.message, 4600);
+      toast(t("toast.hl_failed", { error: e.message }), 4600);
     }
   }
 
@@ -466,9 +530,10 @@
       submit.disabled = false;
     } else {
       warn.classList.remove("hidden");
-      warn.innerHTML = `<b>${esc(PLATFORM_LABEL[platform])} no está conectado por API.</b> ${esc(info.detail || "Falta autorizar la cuenta.")}<br>
-        ${platform === "tiktok" ? "Igual podés publicar desde la PC con <b>Abrir TikTok Studio (PC)</b>." : ""}
-        Guía opcional de APIs en <b>docs/PUBLICAR.md</b> (repositorio de RoundReel en GitHub).`;
+      const platformName = PLATFORM_LABEL[platform];
+      const detail = info.detail || t("publish.warn_detail_fallback");
+      const tiktokHint = platform === "tiktok" ? " " + t("publish.warn_tiktok_hint") : "";
+      warn.innerHTML = `<b>${esc(t("publish.warn_title", { platform: platformName }))}</b> ${esc(detail)}<br>${tiktokHint} ${t("publish.warn_docs")}`;
       submit.disabled = true;
     }
   }
@@ -480,7 +545,7 @@
     const isTt = platform === "tiktok";
     $("#pubLogo").textContent = isTt ? "TT" : "IG";
     $("#pubLogo").classList.toggle("ig", !isTt);
-    $("#pubTitle").textContent = isTt ? "Subir a TikTok" : "Subir a Instagram";
+    $("#pubTitle").textContent = t(isTt ? "publish.up_title_tiktok" : "publish.up_title_instagram");
     $("#pubSub").textContent = `${KIND_LABEL[c.kind] || c.title} · ${mapName(c.map)} · ${fmtDur(c.duration)} · ${c.weapon || ""}`;
     $("#pubOpts").textContent = `${audioText(c)}  ·  ${fmtLabel(currentFormat(c))}`;
     const ta = $("#pubCaption");
@@ -490,12 +555,12 @@
     $("#pubAiCtx").value = "";
     $("#pubAi").classList.remove("spin");
     $("#pubAi").disabled = false;
-    $("#pubSubmit").textContent = isTt ? "Publicar en TikTok" : "Publicar en Instagram";
+    $("#pubSubmit").textContent = t(isTt ? "publish.submit_tiktok" : "publish.submit_instagram");
     $("#pubSubmit").classList.remove("busy");
     const studioBtn = $("#pubStudio");
     studioBtn.classList.toggle("hidden", !isTt);
     studioBtn.disabled = false;
-    studioBtn.textContent = "Abrir TikTok Studio (PC)";
+    studioBtn.textContent = t("publish.studio_btn");
     $("#pubPcHint").classList.toggle("hidden", !isTt);
     refreshPublishWarn();
     $("#publishOverlay").classList.remove("hidden");
@@ -517,7 +582,7 @@
     if (!S.publishing) return;
     // keep the "not connected" warning in sync if platforms connect/disconnect
     const info = ((st.platforms || {})[S.publishing.platform]) || {};
-    const warn = $("#pubWarn"), submit = $("#pubSubmit");
+    const warn = $("#pubWarn");
     if (!warn.classList.contains("hidden") && info.configured) refreshPublishWarn();
     if (warn.classList.contains("hidden") && !info.configured) refreshPublishWarn();
   }
@@ -528,10 +593,11 @@
     const c = clipById(clipId);
     if (!c) return;
     const btn = $("#pubAi");
+    if (btn.classList.contains("spin")) return;
     btn.classList.add("spin");
     btn.disabled = true;
     const ctx = ($("#pubAiCtx").value || "").trim();
-    $("#pubAiNote").textContent = ctx ? "Pensando un título con ese contexto…" : "Pensando un título…";
+    $("#pubAiNote").textContent = ctx ? t("publish.ai_thinking_ctx") : t("publish.ai_thinking");
     try {
       const res = await api(`/api/clip/${encodeURIComponent(clipId)}/ai_title`, {
         method: "POST", body: { current: $("#pubCaption").value, context: ctx },
@@ -539,11 +605,11 @@
       if (res.caption) {
         $("#pubCaption").value = res.caption;
         updatePubCount();
-        $("#pubAiNote").textContent = res.source === "api" ? "Título generado con IA" : "Título generado con IA (estilo argentino)";
+        $("#pubAiNote").textContent = res.source === "api" ? t("publish.ai_done_api") : t("publish.ai_done_local");
       }
     } catch (e) {
-      $("#pubAiNote").textContent = "No se pudo generar el título";
-      toast("No se pudo generar el título: " + e.message);
+      $("#pubAiNote").textContent = t("publish.ai_failed_note");
+      toast(t("publish.ai_failed", { error: e.message }));
     } finally {
       btn.classList.remove("spin");
       btn.disabled = false;
@@ -556,12 +622,12 @@
     const c = clipById(clipId);
     if (!c) return;
     const caption = $("#pubCaption").value.trim();
-    if (!caption) { toast("Escribí un título antes de publicar"); return; }
+    if (!caption) { toast(t("publish.need_caption")); return; }
     const submit = $("#pubSubmit");
     if (submit.classList.contains("busy") || submit.disabled) return;
     submit.classList.add("busy");
     const oldLabel = submit.textContent;
-    submit.textContent = "Enviando…";
+    submit.textContent = t("publish.sending");
     try {
       const res = await api(`/api/clip/${encodeURIComponent(clipId)}/upload`, {
         method: "POST",
@@ -574,11 +640,11 @@
         if (idx >= 0) S.clips[idx] = { ...S.clips[idx], ...res.clip };
       }
       closePublish();
-      toast(platform === "tiktok" ? "Subiendo a TikTok…" : "Subiendo a Instagram…");
+      toast(t(platform === "tiktok" ? "publish.uploading_tiktok" : "publish.uploading_instagram"));
       S.sig = "";
       loadState();
     } catch (e) {
-      toast("No se pudo publicar: " + e.message, 4200);
+      toast(t("publish.failed", { error: e.message }), 4200);
       submit.classList.remove("busy");
       submit.textContent = oldLabel;
     }
@@ -590,12 +656,12 @@
     const c = clipById(clipId);
     if (!c) return;
     const caption = $("#pubCaption").value.trim();
-    if (!caption) { toast("Escribí un título antes de abrir TikTok Studio"); return; }
+    if (!caption) { toast(t("publish.studio_need_caption")); return; }
     const btn = $("#pubStudio");
     if (btn.disabled) return;
     btn.disabled = true;
     const oldLabel = btn.textContent;
-    btn.textContent = "Preparando…";
+    btn.textContent = t("publish.studio_preparing");
     try {
       const res = await api(`/api/clip/${encodeURIComponent(clipId)}/studio`, {
         method: "POST",
@@ -610,19 +676,19 @@
       closePublish();
       if (res.opened) {
         if (res.clipboard === false) {
-          toast("TikTok Studio abierto. No se pudo copiar el título: pegalo a mano.", 5600);
+          toast(t("publish.studio_opened_noclip"), 5600);
         } else {
-          toast("TikTok Studio abierto: arrastrá el clip al navegador y pegá el título (Ctrl+V).", 5800);
+          toast(t("publish.studio_opened"), 5800);
         }
       } else {
-        toast("Renderizando el clip y abriendo TikTok Studio…", 4600);
+        toast(t("publish.studio_rendering"), 4600);
       }
       S.sig = "";
       loadState();
     } catch (e) {
       btn.disabled = false;
       btn.textContent = oldLabel;
-      toast("No se pudo abrir TikTok Studio: " + e.message, 4800);
+      toast(t("publish.studio_failed", { error: e.message }), 4800);
     }
   }
 
@@ -639,19 +705,19 @@
         if (!S.initialized || prev === undefined) continue;
         const label = PLATFORM_LABEL[p];
         if (r.status === "posted") {
-          if (r.mode === "inbox") toast(`📥 ${label}: el clip quedó en tu bandeja. Abrí la app y tocá Publicar.`, 5200);
-          else toast(`✓ Publicado en ${label}`, 4200);
+          if (r.mode === "inbox") toast(t("toast.result_inbox", { platform: label }), 5200);
+          else toast(t("toast.result_posted", { platform: label }), 4200);
         } else if (r.status === "failed") {
-          toast(`✕ ${label}: ${r.error || "no se pudo publicar"}`, 5600);
+          toast(t("toast.result_failed", { platform: label, error: r.error || "" }), 5600);
         } else if (r.status === "not_configured") {
-          toast(`⚠ ${label} no está conectado`, 4200);
+          toast(t("toast.result_not_configured", { platform: label }), 4200);
         }
       }
     }
   }
 
   // ------------------------------------------------------------------ //
-  // Settings (clip storage limit)
+  // Settings (language, microphone, clip storage limit)
   // ------------------------------------------------------------------ //
   function fmtGB(bytes) {
     const gb = (Number(bytes) || 0) / (1024 ** 3);
@@ -665,7 +731,9 @@
     if (!el || !fill || !S.quota) return;
     const used = Number(S.quota.used_bytes) || 0;
     const max = quotaMax();
-    el.textContent = max > 0 ? `${fmtGB(used)} usados de ${max} GB` : `${fmtGB(used)} usados · sin límite`;
+    el.textContent = max > 0
+      ? t("settings.quota_usage_with_max", { used: fmtGB(used), max })
+      : t("settings.quota_usage_no_max", { used: fmtGB(used) });
     fill.classList.remove("off", "warn", "high");
     if (max > 0) {
       const pct = Math.max(0, Math.min(100, (used / (max * 1024 ** 3)) * 100));
@@ -683,30 +751,30 @@
     if (!sel) return;
     const previous = sel.value || "default";
     sel.disabled = true;
-    sel.innerHTML = '<option value="default">Cargando micrófonos…</option>';
+    sel.innerHTML = `<option value="default">${esc(t("settings.mic_loading"))}</option>`;
     try {
       const res = await api("/api/mics");
       const devices = Array.isArray(res.devices) ? res.devices : [];
       const cur = res.selected || "default";
       sel.innerHTML = devices.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
       if (!devices.some((d) => d.id === cur)) {
-        sel.insertAdjacentHTML("beforeend", `<option value="${esc(cur)}">Micrófono actual (no disponible ahora)</option>`);
+        sel.insertAdjacentHTML("beforeend", `<option value="${esc(cur)}">${esc(t("settings.mic_current_unavailable"))}</option>`);
       }
       sel.value = cur;
       if (!sel.value && previous) sel.value = previous;
       sel.disabled = false;
-      $("#setMicHint").textContent = res.obs_running
-        ? "OBS está abierto: si cambiás el micrófono, guardá, cerrá OBS y reabrí RoundReel para aplicarlo."
-        : "Se usa para tu voz en los clips (Juego + Micrófono). Se aplica en la próxima grabación.";
+      $("#setMicHint").textContent = res.obs_running ? t("settings.mic_hint_obs") : t("settings.mic_hint");
     } catch (e) {
-      sel.innerHTML = '<option value="default">Micrófono predeterminado de Windows</option>';
+      sel.innerHTML = `<option value="default">${esc(t("mic.default_name"))}</option>`;
       sel.disabled = false;
-      $("#setMicHint").textContent = "No se pudieron listar los micrófonos; se usa el predeterminado de Windows.";
+      $("#setMicHint").textContent = t("settings.mic_hint_fallback");
     }
   }
 
-  function openSettings() {
+  async function openSettings() {
     if (S.state && S.state.quota) S.quota = S.state.quota;
+    const langSel = $("#setLang");
+    if (langSel) langSel.value = (S.state && S.state.language) || LANG || "en";
     const input = $("#setLimit");
     const max = quotaMax();
     input.value = Number.isInteger(max) ? String(max) : String(Math.round(max * 100) / 100);
@@ -723,30 +791,207 @@
   async function saveSettings() {
     const raw = String($("#setLimit").value || "").trim().replace(",", ".");
     const v = Number(raw);
-    if (!isFinite(v) || v < 0) { toast("Poné un número válido (0 o más)"); return; }
+    if (!isFinite(v) || v < 0) { toast(t("settings.toast_bad_number")); return; }
     const btn = $("#setSave");
     if (btn.classList.contains("busy")) return;
     const micSel = $("#setMic");
     const micId = (micSel && micSel.value) ? micSel.value : "default";
+    const langSel = $("#setLang");
+    const lang = (langSel && langSel.value) ? langSel.value : (LANG || "en");
     btn.classList.add("busy");
     try {
-      const res = await api("/api/settings", { method: "POST", body: { max_total_gb: v, mic_device_id: micId } });
+      const res = await api("/api/settings", {
+        method: "POST",
+        body: { max_total_gb: v, mic_device_id: micId, language: lang },
+      });
       if (res.quota) { S.quota = res.quota; updateQuotaUI(); }
       closeSettings();
+      if (res.language_changed) { location.reload(); return; }
       S.sig = "";
-      let msg = v === 0 ? "Límite desactivado: los clips no se borran por espacio"
-                        : `Límite guardado: ${v} GB · si hace falta se borran los clips más viejos`;
-      if (res.mic_needs_obs_restart) {
-        msg = "Micrófono guardado · cerrá OBS y reabrí RoundReel para aplicarlo";
-      } else if (res.mic_applied) {
-        msg += ` · Micrófono: ${res.mic_name || micId}`;
-      }
-      toast(msg, 4600);
+      const parts = [];
+      if (res.mic_needs_obs_restart) parts.push(t("settings.toast_mic_obs"));
+      else if (res.mic_applied) parts.push(t("settings.toast_mic_applied", { name: res.mic_name || micId }));
+      if (v === 0) parts.push(t("settings.toast_limit_off"));
+      else parts.push(t("settings.toast_limit_on", { gb: v }));
+      toast(parts.length ? parts.join(" · ") : t("settings.toast_saved"), 4800);
       loadState();
     } catch (e) {
-      toast("No se pudo guardar: " + e.message);
+      toast(t("settings.toast_failed", { error: e.message }));
     } finally {
       btn.classList.remove("busy");
+    }
+  }
+
+  // ------------------------------------------------------------------ //
+  // Accounts & AI modal
+  // ------------------------------------------------------------------ //
+  function setCredBadge(id, text, on, title) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle("on", !!on);
+    el.title = title || text;
+  }
+
+  async function loadIntegrations() {
+    try {
+      const res = await api("/api/integrations");
+      S.integrations = res;
+      const ai = res.ai || {};
+      $("#aiBase").value = ai.api_base || "";
+      $("#aiModel").value = ai.model || "";
+      $("#aiKey").value = "";
+      $("#aiKey").placeholder = ai.has_key ? t("creds.saved_placeholder") : t("creds.empty_placeholder");
+      const aiOn = !!(ai.api_base && ai.model);
+      setCredBadge("#aiCredStatus", aiOn ? t("creds.ai_status_configured") : t("creds.ai_status_local"), aiOn);
+
+      const tt = res.tiktok || {};
+      $("#ttKey").value = tt.client_key || "";
+      $("#ttSecret").value = "";
+      $("#ttSecret").placeholder = tt.has_secret ? t("creds.saved_placeholder") : t("creds.empty_placeholder");
+      $("#ttRedirect").value = tt.redirect_uri || t("creds.tt_redirect_default");
+      $("#ttMode").value = tt.mode === "inbox" ? "inbox" : "direct";
+      const ttInfo = (res.platforms || {}).tiktok || {};
+      const ttOn = !!ttInfo.configured;
+      setCredBadge("#ttCredStatus", ttOn ? t("creds.status_connected") : t("creds.status_not_connected"),
+        ttOn, ttInfo.detail || "");
+
+      const ig = res.instagram || {};
+      $("#igAppId").value = ig.app_id || "";
+      $("#igAppSecret").value = "";
+      $("#igAppSecret").placeholder = ig.has_secret ? t("creds.saved_placeholder") : t("creds.empty_placeholder");
+      $("#igToken").value = "";
+      $("#igPageId").value = ig.page_id || "";
+      const igInfo = (res.platforms || {}).instagram || {};
+      const igOn = !!igInfo.configured;
+      setCredBadge("#igCredStatus", igOn ? t("creds.status_connected") : t("creds.status_not_connected"),
+        igOn, igInfo.detail || "");
+    } catch (e) {
+      toast(t("settings.toast_failed", { error: e.message }));
+    }
+  }
+
+  function openCreds() {
+    $("#credsOverlay").classList.remove("hidden");
+    $("#ttFlow").classList.add("hidden");
+    $("#ttAuthUrl").value = "";
+    $("#ttRedirectPasted").value = "";
+    loadIntegrations();
+  }
+
+  function closeCreds() {
+    $("#credsOverlay").classList.add("hidden");
+  }
+
+  async function saveAiSettings() {
+    const btn = $("#aiSave");
+    if (btn.classList.contains("busy")) return;
+    btn.classList.add("busy");
+    try {
+      const res = await api("/api/integrations/ai", {
+        method: "POST",
+        body: {
+          api_base: ($("#aiBase").value || "").trim(),
+          model: ($("#aiModel").value || "").trim(),
+          api_key: ($("#aiKey").value || "").trim(),
+        },
+      });
+      toast(res.message || t("creds.ai_saved"));
+      await loadIntegrations();
+    } catch (e) {
+      toast(t("creds.ai_failed", { error: e.message }), 4800);
+    } finally {
+      btn.classList.remove("busy");
+    }
+  }
+
+  async function startTikTokAuth() {
+    const btn = $("#ttStart");
+    if (btn.classList.contains("busy")) return;
+    const oldLabel = btn.textContent;
+    btn.classList.add("busy");
+    btn.textContent = t("creds.tt_starting");
+    try {
+      const res = await api("/api/auth/tiktok/start", {
+        method: "POST",
+        body: {
+          client_key: ($("#ttKey").value || "").trim(),
+          client_secret: ($("#ttSecret").value || "").trim(),
+          redirect_uri: ($("#ttRedirect").value || "").trim(),
+          mode: $("#ttMode").value || "direct",
+        },
+      });
+      $("#ttAuthUrl").value = res.auth_url || "";
+      $("#ttRedirectPasted").value = "";
+      $("#ttFlow").classList.remove("hidden");
+      await loadIntegrations();
+    } catch (e) {
+      toast(t("creds.tt_failed", { error: e.message }), 5600);
+    } finally {
+      btn.classList.remove("busy");
+      btn.textContent = oldLabel;
+    }
+  }
+
+  async function copyTikTokUrl() {
+    const url = $("#ttAuthUrl").value || "";
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(t("creds.tt_link_copied"));
+    } catch (e) {
+      const input = $("#ttAuthUrl");
+      try { input.select(); document.execCommand("copy"); toast(t("creds.tt_link_copied")); } catch (err) {}
+    }
+  }
+
+  async function finishTikTokAuth() {
+    const pasted = ($("#ttRedirectPasted").value || "").trim();
+    if (!pasted) { toast(t("creds.tt_need_redirect")); return; }
+    const btn = $("#ttFinish");
+    if (btn.classList.contains("busy")) return;
+    const oldLabel = btn.textContent;
+    btn.classList.add("busy");
+    btn.textContent = t("creds.tt_finishing");
+    try {
+      const res = await api("/api/auth/tiktok/complete", { method: "POST", body: { redirect: pasted } });
+      $("#ttFlow").classList.add("hidden");
+      $("#ttRedirectPasted").value = "";
+      toast(res.message || t("creds.tt_connected"), 4600);
+      await loadIntegrations();
+      loadState();
+    } catch (e) {
+      toast(t("creds.tt_failed", { error: e.message }), 5600);
+    } finally {
+      btn.classList.remove("busy");
+      btn.textContent = oldLabel;
+    }
+  }
+
+  async function connectInstagram() {
+    const btn = $("#igConnect");
+    if (btn.classList.contains("busy")) return;
+    const oldLabel = btn.textContent;
+    btn.classList.add("busy");
+    btn.textContent = t("creds.ig_connecting");
+    try {
+      const res = await api("/api/auth/instagram", {
+        method: "POST",
+        body: {
+          app_id: ($("#igAppId").value || "").trim(),
+          app_secret: ($("#igAppSecret").value || "").trim(),
+          token: ($("#igToken").value || "").trim(),
+          page_id: ($("#igPageId").value || "").trim(),
+        },
+      });
+      toast(res.message || t("creds.ig_connected"), 4600);
+      await loadIntegrations();
+      loadState();
+    } catch (e) {
+      toast(t("creds.ig_failed", { error: e.message }), 5600);
+    } finally {
+      btn.classList.remove("busy");
+      btn.textContent = oldLabel;
     }
   }
 
@@ -757,7 +1002,9 @@
     const c = selectedClip();
     if (!c) return;
     S.confirming = true;
-    $("#confirmText").textContent = `Se borra el video de ${KIND_LABEL[c.kind] || c.title} en ${mapName(c.map)} (${fmtDur(c.duration)}) y no se puede recuperar.`;
+    $("#confirmText").textContent = t("confirm.message", {
+      kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map), dur: fmtDur(c.duration),
+    });
     $("#confirmOverlay").classList.remove("hidden");
   }
   function closeConfirm() {
@@ -772,10 +1019,10 @@
       S.selectedId = null;
       S.sig = "";
       closeConfirm();
-      toast("Clip eliminado");
+      toast(t("toast.clip_deleted"));
       loadState();
     } catch (e) {
-      toast("No se pudo eliminar: " + e.message);
+      toast(t("toast.delete_failed", { error: e.message }));
     }
   }
 
@@ -822,12 +1069,16 @@
     $("#btnInstagram").addEventListener("click", () => openPublish("instagram"));
     $("#btnDelete").addEventListener("click", openConfirm);
 
+    $("#conns").addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-creds]")) openCreds();
+    });
+
     $("#playerClose").addEventListener("click", closePlayer);
     $("#playerOverlay").addEventListener("click", (ev) => { if (ev.target.id === "playerOverlay") closePlayer(); });
     $("#playerVideo").addEventListener("error", () => {
       const v = $("#playerVideo");
       if (!S.player || S.player.waiting || !v.getAttribute("src")) return;
-      playerError("No se pudo reproducir el video. Probá de nuevo.");
+      playerError(t("player.play_failed"));
     });
     $("#playerRetry").addEventListener("click", () => {
       if (S.player && S.player.clipId) openPlayer(S.player.clipId, true);
@@ -861,10 +1112,21 @@
       if (ev.key === "Enter") { ev.preventDefault(); saveSettings(); }
     });
 
+    $("#btnCreds").addEventListener("click", openCreds);
+    $("#credsClose").addEventListener("click", closeCreds);
+    $("#credsDone").addEventListener("click", closeCreds);
+    $("#credsOverlay").addEventListener("click", (ev) => { if (ev.target.id === "credsOverlay") closeCreds(); });
+    $("#aiSave").addEventListener("click", saveAiSettings);
+    $("#ttStart").addEventListener("click", startTikTokAuth);
+    $("#ttFinish").addEventListener("click", finishTikTokAuth);
+    $("#ttCopyUrl").addEventListener("click", copyTikTokUrl);
+    $("#igConnect").addEventListener("click", connectInstagram);
+
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape") return;
       if (!$("#confirmOverlay").classList.contains("hidden")) return closeConfirm();
       if (!$("#publishOverlay").classList.contains("hidden")) return closePublish();
+      if (!$("#credsOverlay").classList.contains("hidden")) return closeCreds();
       if (!$("#settingsOverlay").classList.contains("hidden")) return closeSettings();
       if (!$("#playerOverlay").classList.contains("hidden")) return closePlayer();
     });
@@ -887,7 +1149,10 @@
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadState(); });
   }
 
-  bindEvents();
-  loadState();
-  startPolling();
+  (async () => {
+    await loadI18n();
+    bindEvents();
+    loadState();
+    startPolling();
+  })();
 })();

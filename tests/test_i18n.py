@@ -1,0 +1,54 @@
+"""Localization tests: English is the default, Spanish is available."""
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from clipper import ai_titles, i18n
+from clipper.config import DEFAULTS
+
+
+class I18nTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language("en")
+
+    def test_locale_files_have_matching_keys(self):
+        base = Path(i18n.LOCALES_DIR)
+        en = json.loads((base / "en.json").read_text(encoding="utf-8"))
+        es = json.loads((base / "es.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(en), set(es))
+        self.assertGreater(len(en), 100)
+        self.assertIn("settings.title", en)
+        self.assertEqual(en["settings.title"], "Settings")
+        self.assertEqual(es["settings.title"], "Configuración")
+
+    def test_english_is_default(self):
+        self.assertEqual(DEFAULTS["app"]["language"], "en")
+        i18n.set_language(None)
+        self.assertEqual(i18n.get_language(), "en")
+        self.assertIn("Open CS2", i18n.t("status.idle"))
+        self.assertEqual(i18n.t("mic.default_name"), "Windows default microphone")
+
+    def test_spanish_switch(self):
+        i18n.set_language("es")
+        self.assertEqual(i18n.get_language(), "es")
+        self.assertIn("Abrí CS2", i18n.t("status.idle"))
+        self.assertEqual(i18n.t("mic.default_name"), "Micrófono predeterminado de Windows")
+        i18n.set_language("en")
+        self.assertEqual(i18n.t("mic.default_name"), "Windows default microphone")
+
+    def test_local_title_follows_language(self):
+        clip = {"kind": "multi2", "kills_count": 2, "weapon": "AK-47", "map": "de_dust2"}
+        i18n.set_language("en")
+        self.assertIn("Dust 2", ai_titles.local_title(clip))
+        self.assertNotIn("chiteado", ai_titles.local_title(clip).lower())
+        i18n.set_language("es")
+        self.assertIn("Dust 2", ai_titles.local_title(clip))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

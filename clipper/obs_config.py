@@ -24,6 +24,7 @@ import shutil
 import uuid
 from pathlib import Path
 
+from .i18n import t
 from .util import atomic_write_text, log, read_json
 
 PREV_VER = 553648131  # OBS config version tag (same as the user's existing files)
@@ -522,7 +523,7 @@ def list_capture_devices() -> list[dict]:
     Active endpoints come first; disconnected/disabled devices are labeled.
     """
     devices: list[dict] = [
-        {"id": MIC_DEFAULT, "name": "Micrófono predeterminado de Windows", "state": "default", "active": True}
+        {"id": MIC_DEFAULT, "name": t("mic.default_name"), "state": "default", "active": True}
     ]
     try:
         import winreg
@@ -560,10 +561,10 @@ def list_capture_devices() -> list[dict]:
                         or vals.get("{b3f8fa53-0004-438e-9003-51a46e139bfc},6") or "")
             except OSError:
                 pass
-            rows.append((state, guid, name or "Micrófono"))
+            rows.append((state, guid, name or "Microphone"))
         order = {1: 0, 2: 1, 8: 2}
         rows.sort(key=lambda r: (order.get(r[0], 9), r[2].lower()))
-        suffix = {1: "", 2: " (deshabilitado)", 8: " (desconectado)"}
+        suffix = {1: "", 2: t("mic.suffix_disabled"), 8: t("mic.suffix_disconnected")}
         seen: set[str] = set()
         for state, guid, name in rows:
             g = guid if guid.startswith("{") else "{" + guid + "}"
@@ -588,7 +589,7 @@ def resolve_mic_device_id(cfg) -> str:
 
 def mic_device_name(device_id: str) -> str:
     if device_id == MIC_DEFAULT:
-        return "Micrófono predeterminado de Windows"
+        return t("mic.default_name")
     for d in list_capture_devices():
         if d.get("id") == device_id:
             return str(d.get("name") or device_id)

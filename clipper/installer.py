@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import obs_config
 from .config import PROJECT_DIR, Config
+from .i18n import t
 from .util import atomic_write_text, ensure_dir, is_process_running, log, read_json
 
 GSI_FILENAME = "gamestate_integration_roundreel.cfg"
@@ -107,8 +108,7 @@ def gsi_cfg_text(host: str = "127.0.0.1", port: int = 32123, token: str = "") ->
 def install_gsi_cfg(cfg: Config) -> tuple[bool, str]:
     csgo = find_cs2_csgo_dir(cfg)
     if csgo is None:
-        return False, ("No encontré la carpeta de CS2 (…\\Counter-Strike Global Offensive\\game\\csgo). "
-                       "Poné la ruta en config.toml → [capture] cs2_dir.")
+        return False, t("setup.gsi_cs2_not_found")
     gsi = cfg.section("gsi")
     target = csgo / "cfg" / GSI_FILENAME
     try:
@@ -130,7 +130,7 @@ def install_gsi_cfg(cfg: Config) -> tuple[bool, str]:
                     pass
         return True, str(target)
     except Exception as e:
-        return False, f"No se pudo escribir {target}: {e}"
+        return False, t("setup.gsi_write_failed", target=target, error=e)
 
 
 def _obs_exe_candidates(cfg: Config | None = None) -> list[Path]:
@@ -229,9 +229,9 @@ def auto_prepare(cfg: Config) -> dict:
         except Exception:
             pass
     else:
-        result["warnings"].append(
-            "No encontré OBS Studio. Instalalo desde https://obsproject.com y reabrí RoundReel.")
-        result["obs_warning"] = result["warnings"][-1]
+        msg = t("setup.obs_missing_install")
+        result["warnings"].append(msg)
+        result["obs_warning"] = msg
 
     # 2) CS2 GSI config
     ok, msg = install_gsi_cfg(cfg)
@@ -267,15 +267,12 @@ def auto_prepare(cfg: Config) -> dict:
             mic_stale = scene_json.exists() and _scene_mic_id() != want_mic
             if prof_ini.exists() and scene_json.exists() and ws_ok and not mic_stale:
                 result["obs_ok"] = True
-                result["messages"].append(f"OBS listo (perfil {profile})")
+                result["messages"].append(t("setup.obs_profile_ready", profile=profile))
             elif mic_stale and prof_ini.exists() and scene_json.exists() and ws_ok:
-                result["obs_warning"] = (
-                    "Cambiaste el micrófono: cerrá OBS y reabrí RoundReel para aplicarlo en la próxima grabación.")
+                result["obs_warning"] = t("setup.obs_mic_changed")
                 result["warnings"].append(result["obs_warning"])
             else:
-                result["obs_warning"] = (
-                    "OBS está abierto y falta configurar el perfil RoundReel. "
-                    "Cerrá OBS y reabrí RoundReel: se configura solo.")
+                result["obs_warning"] = t("setup.obs_open_need_config")
                 result["warnings"].append(result["obs_warning"])
         else:
             try:
@@ -302,13 +299,13 @@ def auto_prepare(cfg: Config) -> dict:
                 # Apply the chosen microphone to the existing scene too.
                 scene_exists, mic_changed, mic_id = obs_config.sync_mic_to_scene(cfg)
                 if scene_exists and mic_changed:
-                    msg = f"Micrófono OBS: {obs_config.mic_device_name(mic_id)}"
+                    msg = t("setup.obs_mic_applied", name=obs_config.mic_device_name(mic_id))
                     result["messages"].append(msg)
                     log.info("auto-setup mic: %s (%s)", mic_id, msg)
                 result["obs_ok"] = True
                 log.info("auto-setup OBS: %s", "; ".join(msgs))
             except Exception as e:
-                result["obs_warning"] = f"No se pudo configurar OBS automáticamente: {e}"
+                result["obs_warning"] = t("setup.obs_config_failed", error=e)
                 result["warnings"].append(result["obs_warning"])
                 log.exception("auto-setup OBS failed")
     for k in ("obs_warning", "gsi_warning"):

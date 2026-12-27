@@ -1,0 +1,118 @@
+# RoundReel
+
+**Tus mejores jugadas de Counter-Strike 2, convertidas en clips verticales listos para publicar.**
+
+RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier y FACEIT), detecta tus kills por Game State Integration, recorta los highlights, los renderiza en 9:16 (1080×1920) o 16:9 y te ayuda a subirlos a TikTok e Instagram.
+
+> **No se ejecuta solo.** RoundReel no arranca con Windows ni se engancha al iniciar CS2. Se abre cuando vos lo abrís y graba mientras esté abierto.
+
+*Read this in [English](README.md).*
+
+---
+
+## Descargar y usar (Windows)
+
+1. Descargá **`RoundReel.exe`** desde [Releases](https://github.com/PabloBerrettoni/RoundReel/releases).
+2. Requisitos:
+   - Windows 10/11 de 64 bits.
+   - **Counter-Strike 2** (Steam).
+   - **OBS Studio** instalado ([obsproject.com](https://obsproject.com)). RoundReel **no** instala OBS: usa el que ya tenés.
+   - No necesitás Python, ffmpeg ni instalar nada más: el `.exe` ya incluye todo.
+3. **Primera vez:** cerrá OBS si está abierto y hacé doble clic en `RoundReel.exe`.
+   - Detecta OBS Studio y CS2 automáticamente.
+   - Crea su propio perfil y escena de OBS (`RoundReel`) y habilita el servidor WebSocket mientras OBS está cerrado. No toca tus perfiles/escenas personales.
+   - Instala la config de Game State Integration en la carpeta `cfg` de CS2 (archivo `gamestate_integration_roundreel.cfg`).
+   - Si Windows SmartScreen avisa que el `.exe` no tiene firma, elegí **Más información → Ejecutar de todas formas** (el código es abierto, podés compilarlo vos mismo).
+4. Abrí CS2 y jugá una partida de **Competitive**, **Premier** o **FACEIT**. Mientras RoundReel esté abierto, graba solo: inicia OBS con su perfil dedicado y lo cierra al terminar la partida.
+5. Al terminar aparecen los clips en la ventana. Seleccioná uno y:
+   - **Reproducir** o doble clic: elegí audio (juego / micrófono / mezcla / + música) y formato (Vertical 9:16 o PC 16:9).
+   - **✂️ Acortar a highlights**: deja solo los segundos alrededor de cada kill, con el audio continuo entre cortes.
+   - **Subir a TikTok**: abrí **TikTok Studio (PC)** para publicar desde la PC sin configurar APIs (copia el título y te muestra el archivo para arrastrarlo), o conectá la API si querés publicación directa.
+   - **Subir a Instagram**: publicación directa vía API (opcional, ver [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
+   - El engranaje ⚙️ configura el **idioma**, el **micrófono** que se usa para tu voz en los clips (por defecto, el micrófono predeterminado de Windows; si OBS está abierto, cerrá OBS y reabrí RoundReel para aplicar el cambio) y el límite de espacio de la carpeta de clips (se borran los más viejos automáticamente).
+
+### Idioma
+
+El idioma por defecto es **inglés**. Podés cambiar a español en **Configuración (⚙️) → Idioma** o con `language = "es"` en `[app]` dentro de `config.toml`. Cambia toda la interfaz, los mensajes de estado, la bandeja/notificaciones, los estados de las plataformas y el generador de títulos (local e IA).
+
+### Cuentas e IA (opcional)
+
+No necesitás ninguna clave ni credencial para usar RoundReel ni para publicar con **Abrir TikTok Studio (PC)**. Si querés publicación automática por API o títulos con IA, hacé clic en el **ícono de llave** arriba a la derecha (**Cuentas e IA**):
+
+- **Títulos con IA**: URL base, modelo y API key de cualquier endpoint compatible con OpenAI Chat Completions. Si lo dejás vacío, usa el generador local de títulos (en inglés o español según el idioma de la app). La clave queda solo en esta PC y no se vuelve a mostrar después de guardarla.
+- **API de TikTok (opcional)**: Client Key, Client Secret, Redirect URI (tiene que coincidir con tu app en developers.tiktok.com) y modo (publicación directa con app auditada, o borradores a la bandeja). Clic en **Conectar TikTok** → iniciá sesión en el navegador → pegá la URL completa de redirección → **Terminar conexión**.
+- **Instagram Graph API (opcional)**: Meta App ID, App Secret, token de usuario de Graph API Explorer y Page ID opcional → **Conectar Instagram**. Requiere cuenta de Instagram Creador/Negocio vinculada a una Página de Facebook y tu propia app de Meta. Guía paso a paso en [`docs/PUBLICAR.es.md`](docs/PUBLICAR.es.md).
+
+Los secretos se guardan solo en tu PC (`data\secrets\` en modo portable o `%LOCALAPPDATA%\RoundReel\data\secrets` por defecto), nunca en el repositorio ni dentro del `.exe`. La API local solo informa si hay una credencial configurada, nunca devuelve el secreto.
+
+### Dónde guarda las cosas
+
+El `.exe` es portable (un solo archivo). Por defecto:
+
+| Qué | Ubicación |
+| --- | --- |
+| Configuración, logs, biblioteca, tokens | `%LOCALAPPDATA%\RoundReel\data` |
+| Configuración opcional | `%LOCALAPPDATA%\RoundReel\config.toml` |
+| Grabaciones de partidas | `Videos\RoundReel\sessions` |
+| Clips renderizados + miniaturas | `Videos\RoundReel\clips` |
+
+**Modo portable real (USB / carpeta propia):** poné `config.toml` o una carpeta `data` (o un archivo vacío `portable.flag`) al lado de `RoundReel.exe`. En ese caso todo se guarda en la carpeta del `.exe`. Podés copiar `config.example.toml` como `config.toml` para cambiar la carpeta de videos o cualquier opción.
+
+### Bandeja del sistema
+
+- La **X** de la ventana esconde RoundReel en la bandeja del sistema (al lado del reloj) y sigue grabando.
+- Clic en el ícono naranja = volver a abrir la ventana.
+- Clic derecho → *Abrir RoundReel*, *Abrir carpeta de clips*, *Salir (dejar de grabar)*.
+- Al reabrir el acceso directo con la app ya abierta, solo vuelve a mostrar la ventana.
+
+### Si algo no arranca
+
+- **“OBS está abierto y falta configurar el perfil RoundReel”**: cerrá OBS por completo y reabrí RoundReel una vez. OBS tiene que estar cerrado para que RoundReel pueda escribir su perfil/escena y habilitar el WebSocket.
+- **No detecta OBS**: instalalo desde [obsproject.com](https://obsproject.com); si lo tenés en una ruta rara, poné el path en `config.toml` → `[obs] exe = "..."`.
+- **No graba / no aparecen datos del juego**: reiniciá CS2 después de la primera ejecución de RoundReel (CS2 lee la config GSI al arrancar). Verificá que el archivo `gamestate_integration_roundreel.cfg` esté en `...\Counter-Strike Global Offensive\game\csgo\cfg\`.
+- **No se puede escribir la config GSI**: si tu carpeta de Steam está en `Program Files`, puede requerir permisos de administrador una sola vez; ejecutá RoundReel como administrador la primera vez o copiá el `.cfg` manualmente (el log indica la ruta exacta).
+- **No reproduce un clip**: si CS2 está abierto, RoundReel no renderiza en ese momento para no bajarte los FPS; cerralo o esperá a terminar la partida.
+- **Log completo**: `%LOCALAPPDATA%\RoundReel\data\logs\clipper.log`.
+
+---
+
+## Qué hace
+
+- Grabación automática solo en partidas válidas (Competitive / Premier / FACEIT en mapas reales); Deathmatch, 1v1, workshop y práctica no se graban.
+- Detecta kills con GSI (incluye headshots, armas, rondas, humo, flashes, vida) y arma un clip por ronda con todas las kills.
+- Audio del juego y del micrófono por separado, con mezcla, ducking automático y opción de música.
+- Renderizado bajo demanda con GPU (AMD AMF / NVIDIA NVENC / Intel QSV) y fallback a CPU (`libx264`), 1080×1920 vertical o 1280×720 horizontal, `+faststart`.
+- Títulos con contexto real del clip: generador local en español rioplatense estilo clickbaiter + opción de IA (OpenCode Go u otro endpoint compatible con OpenAI).
+- Recorte a highlights por kill con audio continuo entre segmentos.
+- Cuota de almacenamiento configurable y retención de grabaciones.
+- Publicación: TikTok Studio en PC sin API; APIs oficiales de TikTok/Instagram opcionales.
+
+## Desarrollo desde el código
+
+Requiere Python 3.11+ en Windows.
+
+```powershell
+pip install -r requirements.txt
+# ffmpeg.exe y ffprobe.exe van en .\bin (no se versionan por tamaño)
+python -m clipper app        # abre la app
+python -m clipper doctor     # diagnóstico
+python -m unittest discover -s tests
+```
+
+Para generar el `.exe` portable:
+
+```powershell
+pip install -r requirements-build.txt
+powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
+# resultado: dist\RoundReel.exe
+```
+
+## Publicar en TikTok / Instagram (opcional)
+
+La app funciona sin configurar ninguna API: **Abrir TikTok Studio (PC)** copia el título, abre TikTok Studio en el navegador y te muestra el clip en el Explorador para arrastrarlo.
+
+La publicación directa por API (y la subida a Instagram) es opcional y requiere credenciales propias de desarrollador. Guía paso a paso en [`docs/PUBLICAR.md`](docs/PUBLICAR.md).
+
+## Licencia
+
+MIT — ver [`LICENSE`](LICENSE). RoundReel no está afiliado a Valve, OBS Studio, TikTok ni Meta. Counter-Strike es una marca de Valve Corporation. El `.exe` incluye FFmpeg/ffprobe, distribuidos bajo su propia licencia (ver [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html)).

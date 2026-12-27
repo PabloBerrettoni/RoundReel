@@ -1,6 +1,7 @@
 """Platform adapter registry."""
 from __future__ import annotations
 
+from ..i18n import t
 from .base import UploadError
 from .instagram import InstagramPlatform
 from .tiktok import TikTokPlatform
@@ -16,7 +17,7 @@ class UploadManager:
 
     def get(self, name: str):
         if name not in self.platforms:
-            raise UploadError(f"Plataforma desconocida: {name}", code="unknown_platform")
+            raise UploadError(t("platform.unknown", name=name), code="unknown_platform")
         return self.platforms[name]
 
     def status(self) -> dict:
@@ -31,11 +32,11 @@ class UploadManager:
             out[name]["enabled"] = enabled
             if not enabled:
                 out[name]["configured"] = False
-                out[name]["detail"] = "Desactivado en config.toml"
+                out[name]["detail"] = t("platform.disabled_config")
         return out
 
     def upload(self, platform: str, video_path, caption: str, progress=None) -> dict:
         plat = self.get(platform)
         if not self.cfg.get(f"{platform}.enabled", True):
-            raise UploadError(f"{platform} está desactivado en config.toml", code="disabled")
+            raise UploadError(t("platform.disabled_config"), code="disabled")
         return plat.upload(video_path, caption, progress=progress)
