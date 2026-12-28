@@ -29,15 +29,17 @@ RoundReel automatically records your CS2 matches (Competitive, Premier and FACEI
    - **✂️ Cut to highlights**: keeps only the seconds around each kill, with continuous audio across cuts.
    - **Upload to TikTok**: use **Open TikTok Studio (PC)** to publish from your PC with no API setup (it copies the title and shows the clip in Explorer to drag in), or connect the API for direct posting.
    - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
-   - The ⚙️ gear opens Settings: language, microphone selection and the storage limit for clips (oldest clips are deleted automatically when over the limit).
+   - The ⚙️ gear opens Settings: language, microphone selection, **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
 
-### AI agents
+### AI agents & MCP
 
 If you are using a desktop AI agent (OpenCode, Claude Code, Cursor, Codex, etc.) to configure or drive RoundReel, point it to [`AGENTS.md`](AGENTS.md). It documents the local HTTP API, credential setup flows, config paths, safe limits and clip/publish workflows. A remote chat assistant without local shell/browser access cannot operate the app.
 
+RoundReel also exposes a **local MCP server** at `http://127.0.0.1:8765/mcp` (Streamable HTTP, stateless, no extra process/thread, lazy-loaded) for AI clients that support MCP: `get_status`, `list_clips`, `render_clip`, `toggle_highlight`, `set_caption`, `generate_title`, `publish_clip`, `open_tiktok_studio`, `get_settings`, `update_settings`, `configure_ai`. Heavy tools refuse to run while CS2 is active, so gameplay is not affected.
+
 ### Language
 
-English is the default language. You can switch to **Español** in **Settings (⚙️) → Language**, or set `language = "es"` under `[app]` in `config.toml`. This changes the whole UI, status messages, tray menu/notifications, platform statuses and the built-in/AI title generator language.
+English is the default language. You can switch to **Español** or **Português (Brasil)** in **Settings (⚙️) → Language**, or set `language = "es"` / `"pt"` under `[app]` in `config.toml`. This changes the whole UI, status messages, tray menu/notifications, platform statuses and the built-in/AI title generator language.
 
 ### Accounts & AI credentials (optional)
 

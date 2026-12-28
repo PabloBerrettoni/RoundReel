@@ -944,6 +944,7 @@ textarea:focus { border-color: rgba(255, 122, 26, 0.65); box-shadow: 0 0 0 3px r
 .tt-flow { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .cred-url-row { display: flex; gap: 8px; align-items: center; }
 .cred-url-row .cred-input { flex: 1 1 auto; min-width: 0; font-size: 11px; }
+.settings-modal #setOpenFolder { margin-right: auto; }
 .quota-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
 .quota-usage {
   font-size: clamp(11px, 1.1vw, 14px);

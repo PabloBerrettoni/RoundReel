@@ -60,7 +60,7 @@ DEFAULTS: dict[str, Any] = {
         "dashboard_port": 8765,
         "data_dir": "",
         "media_dir": str(DEFAULT_MEDIA_DIR),
-        # UI and app messages: "en" (default) or "es" (Spanish).
+        # UI and app messages: "en" (default), "es" (Spanish) or "pt" (Portuguese/Brazil).
         "language": "en",
         "log_level": "INFO",
     },

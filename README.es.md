@@ -33,7 +33,7 @@ RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier y FAC
 
 ### Idioma
 
-El idioma por defecto es **inglés**. Podés cambiar a español en **Configuración (⚙️) → Idioma** o con `language = "es"` en `[app]` dentro de `config.toml`. Cambia toda la interfaz, los mensajes de estado, la bandeja/notificaciones, los estados de las plataformas y el generador de títulos (local e IA).
+El idioma por defecto es **inglés**. Podés cambiar a español o **portugués (Brasil)** en **Configuración (⚙️) → Idioma** o con `language = "es"` / `"pt"` en `[app]` dentro de `config.toml`. Cambia toda la interfaz, los mensajes de estado, la bandeja/notificaciones, los estados de las plataformas y el generador de títulos (local e IA). En Configuración también está el botón **📁 Abrir carpeta de clips**.
 
 ### Cuentas e IA (opcional)
 

@@ -83,7 +83,9 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | `GET /api/i18n?lang=en\|es` | Locale messages (English default, Spanish available). |
 | `GET /api/mics` | Input devices (`devices[]` IDs/names, `selected`, `obs_running`). |
 | `GET /api/integrations` | Non-secret view of AI/TikTok/Instagram config and platform status. **Never returns keys/secrets**, only booleans such as `has_key`, `has_secret`, `has_token`. |
-| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, language: "en"\|"es"}`. Mic changes apply immediately if OBS is closed; otherwise response `mic_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
+| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, language: "en"\|"es"\|"pt"}`. Mic changes apply immediately if OBS is closed; otherwise response `mic_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
+| `POST /api/open_folder` | `{folder: "clips"\|"media"\|"sessions"\|"data"}` (default `clips`). Opens that folder in Windows Explorer. |
+| `POST /mcp` | Local MCP server (Streamable HTTP, stateless). See the MCP section below. |
 | `POST /api/integrations/ai` | `{api_base, model, api_key?, clear_key?}`. `api_base` empty or http(s); blank `api_key` keeps the stored key. Leave all empty to use the built-in local title generator. |
 | `POST /api/auth/tiktok/start` | `{client_key?, client_secret?, redirect_uri?, mode?: "direct"\|"inbox"}` (blank fields reuse saved values). Saves app credentials and opens the TikTok login URL in the browser; returns `{auth_url, redirect_uri, opened}`. |
 | `POST /api/auth/tiktok/complete` | `{redirect: "<full redirect URL or code>"}`. The human logs in at `auth_url` and supplies the redirected URL; this exchanges the code and saves tokens. Pending login expires in ~20 min. |
@@ -146,6 +148,24 @@ Use the API for language, mic, quota, AI and credentials. For options not expose
 - `%LOCALAPPDATA%\RoundReel\config.toml` (portable: next to the exe; source: project root) — copy `config.example.toml` as a starting point. Default language: `[app] language = "en"`.
 - `<data>\overrides.json` — live overrides written by the app/API (`clips.max_total_gb`, `obs.mic_device_id`, `app.language`, `ai.*`, etc.). Takes precedence over `config.toml`.
 - Key OBS setting is auto-managed; do not overwrite the user's own OBS profiles/scenes.
+
+### Local MCP server (Streamable HTTP)
+
+RoundReel also exposes a **stateless MCP server** directly from the existing local dashboard server at `http://127.0.0.1:8765/mcp` (POST JSON-RPC 2.0, `protocolVersion` 2024-11-05 / 2025-03-26 / 2025-06-18). It starts **no extra process or thread**, is lazy-imported on the first MCP request and does nothing while idle, so it costs zero resources during CS2 gameplay. Heavy tools (`render_clip`, `publish_clip`, `open_tiktok_studio`) return an error while `cs2.exe` is running.
+
+Tools: `get_status`, `list_clips`, `render_clip`, `toggle_highlight`, `set_caption`, `generate_title`, `publish_clip`, `open_tiktok_studio`, `get_settings`, `update_settings`, `configure_ai`.
+
+```powershell
+$base = "http://127.0.0.1:8765/mcp"
+$init = @{jsonrpc="2.0"; id=1; method="initialize"; params=@{protocolVersion="2024-11-05"; capabilities=@{}; clientInfo=@{name="agent"; version="1"}}} | ConvertTo-Json -Depth 5
+Invoke-RestMethod -Method Post $base -ContentType "application/json" -Body $init
+$list = @{jsonrpc="2.0"; id=2; method="tools/list"; params=@{}} | ConvertTo-Json
+Invoke-RestMethod -Method Post $base -ContentType "application/json" -Body $list
+$call = @{jsonrpc="2.0"; id=3; method="tools/call"; params=@{name="list_clips"; arguments=@{limit=5}}} | ConvertTo-Json -Depth 5
+Invoke-RestMethod -Method Post $base -ContentType "application/json" -Body $call
+```
+
+MCP clients that support remote Streamable HTTP servers can point directly to `http://127.0.0.1:8765/mcp` (no auth, localhost only). Notifications (no `id`) get HTTP 202; `GET /mcp` returns 405 (no SSE stream). `configure_ai` keys are write-only and never returned; ask the user before publishing/deleting anything.
 
 ## Source dev commands (only if working from a checkout)
 

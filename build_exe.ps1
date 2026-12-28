@@ -31,6 +31,7 @@ foreach ($b in @("bin\ffmpeg.exe", "bin\ffprobe.exe")) {
   --hidden-import webview.platforms.edgechromium `
   --hidden-import webview.platforms.winforms `
   --hidden-import pystray._win32 `
+  --hidden-import clipper.mcp_server `
   run_roundreel.py
 
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló (código $LASTEXITCODE)" }

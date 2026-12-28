@@ -279,6 +279,14 @@ class ApiHandler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    def _send_empty(self, code: int = 204, extra: dict | None = None):
+        self.send_response(code)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def _error(self, code: int, message: str):
         self._send_json({"ok": False, "error": message}, code=code)
 
@@ -324,6 +332,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             return self._serve_static(path[len("/static/"):])
         if path == "/favicon.ico":
             return self._serve_static("favicon.ico")
+        if path == "/mcp":
+            # MCP uses POST /mcp (stateless Streamable HTTP). We do not offer an SSE stream.
+            return self._send_empty(405, {"Allow": "POST"})
         if path == "/api/ping":
             return self._send_json({"ok": True, "app": APP_NAME})
         if path == "/api/i18n":
@@ -352,6 +363,14 @@ class ApiHandler(BaseHTTPRequestHandler):
         try:
             path, _ = self._path()
             body = self._read_json()
+            if path == "/mcp":
+                # Stateless MCP (Model Context Protocol) over Streamable HTTP.
+                # Lazy import: no module/thread/process exists while MCP is not used.
+                from .mcp_server import handle_rpc
+                resp = handle_rpc(self.ctx, body)
+                if resp is None:
+                    return self._send_empty(202)
+                return self._send_json(resp)
             if path == "/api/app_closed":
                 if self.ctx.on_app_closed:
                     threading.Thread(target=self.ctx.on_app_closed, daemon=True).start()
@@ -364,6 +383,25 @@ class ApiHandler(BaseHTTPRequestHandler):
                 if self.ctx.on_show_window:
                     threading.Thread(target=self.ctx.on_show_window, daemon=True).start()
                 return self._send_json({"ok": True, "has_window": bool(self.ctx.on_show_window)})
+            if path == "/api/open_folder":
+                which = str(body.get("folder") or "clips").strip().lower()
+                target = {
+                    "clips": self.ctx.cfg.clips_dir,
+                    "media": self.ctx.cfg.media_dir,
+                    "sessions": self.ctx.cfg.sessions_dir,
+                    "data": self.ctx.cfg.data_dir,
+                }.get(which)
+                if target is None:
+                    return self._error(400, t("api.invalid_folder"))
+                try:
+                    target.mkdir(parents=True, exist_ok=True)
+                    if os.name == "nt":
+                        os.startfile(str(target))  # type: ignore[attr-defined]
+                    else:
+                        webbrowser.open(target.as_uri())
+                except Exception as e:
+                    return self._error(500, str(e))
+                return self._send_json({"ok": True, "path": str(target)})
             if path == "/api/integrations/ai":
                 return self._save_ai_settings(body)
             if path == "/api/auth/instagram":

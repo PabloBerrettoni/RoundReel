@@ -21,6 +21,7 @@ from .util import log
 
 SLANG_TAGS = "#cs2 #counterstrike #cs2argentina #gaming #parati #fyp #argentina"
 SLANG_TAGS_EN = "#cs2 #counterstrike #cs2clips #gaming #fyp #foryou #clips"
+SLANG_TAGS_PT = "#cs2 #counterstrike #cs2brasil #gaming #fyp #foryou #brasil"
 
 KIND_WORD = {
     "ace": "ACE",
@@ -30,6 +31,13 @@ KIND_WORD = {
     "kill": "kill",
 }
 KIND_WORD_EN = {
+    "ace": "ACE",
+    "multi4": "4K",
+    "multi3": "3K",
+    "multi2": "double kill",
+    "kill": "kill",
+}
+KIND_WORD_PT = {
     "ace": "ACE",
     "multi4": "4K",
     "multi3": "3K",
@@ -138,15 +146,78 @@ def local_title(clip: dict, *, rng: random.Random | None = None, with_tags: bool
                 context: str | None = None, lang: str | None = None) -> str:
     """Built-in context-aware clickbaiter title generator (English or Argentinian Spanish)."""
     rng = rng or random.Random()
-    lang = "en" if str(lang or get_language() or "en").lower().startswith("en") else "es"
+    raw_lang = str(lang or get_language() or "en").lower()
+    lang = "es" if raw_lang.startswith("es") else ("pt" if raw_lang.startswith("pt") else "en")
     ctx = build_clip_context(clip)
     kind = clip.get("kind") or "kill"
     n = int(clip.get("kills_count") or 1)
     weapon = clip.get("weapon") or "gun"
     map_name = map_display(clip.get("map"))
     hs = int(clip.get("headshots") or 0)
-    word = (KIND_WORD_EN if lang == "en" else KIND_WORD).get(kind, f"{n}K")
+    words = KIND_WORD_PT if lang == "pt" else (KIND_WORD_EN if lang == "en" else KIND_WORD)
+    word = words.get(kind, f"{n}K")
     note = _clean_note(context)
+
+    if lang == "pt":
+        play = f"{word} em {map_name} com {weapon}"
+        short = f"{word} em {map_name}"
+        if note:
+            templates = [
+                "{note} 😱 Sorte ou cheat?",
+                "Me reportam por cheat? {note} 😳",
+                "POV: {note} e começam a me chamar de cheater 😭",
+                "{note} e ainda {short} 😳",
+                "Sorte ou cheat? {note} 😳",
+                "{note} e me reportam por cheat 😭",
+            ]
+            tpl = rng.choice(templates)
+            body = _fit_first_line(tpl, note, short, play, [], 125)
+        else:
+            mods: list[str] = []
+            if ctx.get("kills_desde_humo", 0) > 0:
+                mods.append("através do smoke")
+            if hs > 0:
+                if n > 1 and hs >= n:
+                    mods.append("todos de one tap")
+                elif n > 1:
+                    mods.append(f"{hs} de one tap")
+                else:
+                    mods.append("de one tap")
+            if ctx.get("kills_cegado", 0) > 0:
+                mods.append("cegado")
+            if ctx.get("kills_con_poca_vida", 0) > 0 and ctx.get("vida_minima") is not None:
+                mods.append(f"com {ctx['vida_minima']} de vida")
+            if ctx.get("kills_rapidas", 0) > 0 and n > 1:
+                mods.append("em sequência")
+            if clip.get("player_won"):
+                mods.append("e ganhamos o round")
+            rng.shuffle(mods)
+            templates = [
+                "Me reportam por cheat? 😳 {play}{mods}",
+                "Sorte ou cheat? 😳 {play}{mods}",
+                "POV: {play}{mods} e me chamam de cheater 😭",
+                "Olha o que foi isso 😱 {play}{mods}",
+                "Não acredito nisso 😭 {play}{mods}",
+                "{Play}{mods} e me reportam por cheat 😭",
+                "Ninguém: … eu: {play}{mods} 😭",
+                "Vou ser banido por isso 😭 {play}{mods}",
+            ]
+            tpl = rng.choice(templates)
+            chosen: list[str] = []
+            for m in mods:
+                if len(chosen) >= 2:
+                    break
+                cand = chosen + [m]
+                if len(_fit_first_line(tpl, "", short, play, cand, 125)) <= 125:
+                    raw = tpl.format(note="", short=short, play=play,
+                                     Play=play[:1].upper() + play[1:],
+                                     mods=" " + " ".join(cand))
+                    if len(raw) <= 125:
+                        chosen = cand
+            body = _fit_first_line(tpl, "", short, play, chosen, 125)
+        if with_tags:
+            body += "\n\n" + SLANG_TAGS_PT
+        return body[:2200]
 
     if lang == "en":
         play = f"{word} on {map_name} with the {weapon}"
@@ -323,6 +394,19 @@ def _call_llm(api_key: str, api_base: str, model: str, timeout: float, clip: dic
         )
         user_msg = ("Contexto real del clip (JSON):\n" + json.dumps(ctx, ensure_ascii=False, indent=2)
                     + "\n\nGenerá el título clickbaitero.")
+    elif lang == "pt":
+        system = (
+            "Você é o editor de clipes de um criador brasileiro de Counter-Strike 2. "
+            "Escreva UM título/caption viral para TikTok ou Instagram Reels em português do Brasil, "
+            "com gíria e estilo CLICKBAITERO: perguntas tipo 'Sorte ou cheat?', 'Me reportam por cheat?', "
+            "'POV:', 'Ninguém:… eu:', 'Olha o que foi isso', 'Não acredito nisso', exagero leve e 1-3 emojis. "
+            "Use SÓ o contexto real do clipe; se vier contexto_extra, transforme no gancho principal sem inventar "
+            "detalhes. Se houver kills_desde_humo, kills_cegado, pouca vida, todos headshot ou kills rápidas, "
+            "aproveite. Primeira linha de até 120 caracteres, depois uma linha em branco e 5 a 8 hashtags "
+            "relevantes (inclua #cs2 #counterstrike #cs2brasil #fyp). Sem aspas, sem explicações, sem markdown."
+        )
+        user_msg = ("Contexto real do clipe (JSON):\n" + json.dumps(ctx, ensure_ascii=False, indent=2)
+                    + "\n\nGere o título clickbaitero.")
     else:
         system = (
             "You are the clip editor for a Counter-Strike 2 creator. "

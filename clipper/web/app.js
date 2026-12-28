@@ -50,7 +50,7 @@
   }
 
   function applyStaticI18n() {
-    document.documentElement.lang = LANG;
+    document.documentElement.lang = LANG === "es" ? "es" : (LANG === "pt" ? "pt-BR" : "en");
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.getAttribute("data-i18n");
       if (k && I18N[k] != null) el.textContent = t(k);
@@ -771,6 +771,19 @@
     }
   }
 
+  async function openClipsFolder() {
+    const btn = $("#setOpenFolder");
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      await api("/api/open_folder", { method: "POST", body: { folder: "clips" } });
+    } catch (e) {
+      toast(t("settings.open_folder_failed", { error: e.message }), 4200);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function openSettings() {
     if (S.state && S.state.quota) S.quota = S.state.quota;
     const langSel = $("#setLang");
@@ -1104,6 +1117,7 @@
 
     $("#btnSettings").addEventListener("click", openSettings);
     $("#setMicRefresh").addEventListener("click", loadMicDevices);
+    $("#setOpenFolder").addEventListener("click", openClipsFolder);
     $("#setClose").addEventListener("click", closeSettings);
     $("#setCancel").addEventListener("click", closeSettings);
     $("#setSave").addEventListener("click", saveSettings);

@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 DEFAULT_LANG = "en"
-SUPPORTED_LANGS = ("en", "es")
+SUPPORTED_LANGS = ("en", "es", "pt")
 LOCALES_DIR = Path(__file__).resolve().parent / "locales"
 
 _LOCK = threading.RLock()
@@ -22,6 +22,8 @@ def normalize_lang(value) -> str:
     s = str(value or "").strip().lower()
     if s.startswith("es"):
         return "es"
+    if s.startswith("pt"):
+        return "pt"
     return "en"
 
 

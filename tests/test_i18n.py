@@ -20,11 +20,14 @@ class I18nTests(unittest.TestCase):
         base = Path(i18n.LOCALES_DIR)
         en = json.loads((base / "en.json").read_text(encoding="utf-8"))
         es = json.loads((base / "es.json").read_text(encoding="utf-8"))
+        pt = json.loads((base / "pt.json").read_text(encoding="utf-8"))
         self.assertEqual(set(en), set(es))
+        self.assertEqual(set(en), set(pt))
         self.assertGreater(len(en), 100)
         self.assertIn("settings.title", en)
         self.assertEqual(en["settings.title"], "Settings")
         self.assertEqual(es["settings.title"], "Configuración")
+        self.assertEqual(pt["settings.title"], "Configurações")
 
     def test_english_is_default(self):
         self.assertEqual(DEFAULTS["app"]["language"], "en")
@@ -41,6 +44,16 @@ class I18nTests(unittest.TestCase):
         i18n.set_language("en")
         self.assertEqual(i18n.t("mic.default_name"), "Windows default microphone")
 
+    def test_portuguese_switch(self):
+        self.assertEqual(i18n.normalize_lang("pt-BR"), "pt")
+        self.assertEqual(i18n.normalize_lang("pt"), "pt")
+        i18n.set_language("pt-BR")
+        self.assertEqual(i18n.get_language(), "pt")
+        self.assertIn("Abra o CS2", i18n.t("status.idle"))
+        self.assertEqual(i18n.t("mic.default_name"), "Microfone padrão do Windows")
+        self.assertEqual(i18n.t("settings.open_folder"), "Abrir pasta de clipes")
+        i18n.set_language("en")
+
     def test_local_title_follows_language(self):
         clip = {"kind": "multi2", "kills_count": 2, "weapon": "AK-47", "map": "de_dust2"}
         i18n.set_language("en")
@@ -48,6 +61,14 @@ class I18nTests(unittest.TestCase):
         self.assertNotIn("chiteado", ai_titles.local_title(clip).lower())
         i18n.set_language("es")
         self.assertIn("Dust 2", ai_titles.local_title(clip))
+        self.assertTrue(any(w in ai_titles.local_title(clip).lower() for w in (
+            "chiteado", "reportan", "jugadón", "banear", "mirá", "pov", "nadie", "creer")))
+        i18n.set_language("pt")
+        pt_title = ai_titles.local_title(clip).lower()
+        self.assertIn("dust 2", pt_title)
+        self.assertTrue("cheat" in pt_title or "pov" in pt_title or "ninguém" in pt_title or "olha" in pt_title)
+        self.assertNotIn("chiteado", pt_title)
+        self.assertIn("#cs2brasil", pt_title)
 
 
 if __name__ == "__main__":
