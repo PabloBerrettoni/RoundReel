@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -57,14 +58,17 @@ class I18nTests(unittest.TestCase):
     def test_local_title_follows_language(self):
         clip = {"kind": "multi2", "kills_count": 2, "weapon": "AK-47", "map": "de_dust2"}
         i18n.set_language("en")
-        self.assertIn("Dust 2", ai_titles.local_title(clip))
-        self.assertNotIn("chiteado", ai_titles.local_title(clip).lower())
+        en_title = ai_titles.local_title(clip, rng=random.Random(1)).lower()
+        self.assertIn("dust 2", en_title)
+        self.assertNotIn("chiteado", en_title)
         i18n.set_language("es")
-        self.assertIn("Dust 2", ai_titles.local_title(clip))
-        self.assertTrue(any(w in ai_titles.local_title(clip).lower() for w in (
+        es_title = ai_titles.local_title(clip, rng=random.Random(1)).lower()
+        self.assertIn("dust 2", es_title)
+        self.assertIn("#cs2argentina", es_title)
+        self.assertTrue(any(w in es_title for w in (
             "chiteado", "reportan", "jugadón", "banear", "mirá", "pov", "nadie", "creer")))
         i18n.set_language("pt")
-        pt_title = ai_titles.local_title(clip).lower()
+        pt_title = ai_titles.local_title(clip, rng=random.Random(1)).lower()
         self.assertIn("dust 2", pt_title)
         self.assertTrue("cheat" in pt_title or "pov" in pt_title or "ninguém" in pt_title or "olha" in pt_title)
         self.assertNotIn("chiteado", pt_title)

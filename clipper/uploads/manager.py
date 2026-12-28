@@ -5,6 +5,7 @@ from ..i18n import t
 from .base import UploadError
 from .instagram import InstagramPlatform
 from .tiktok import TikTokPlatform
+from .youtube import YouTubePlatform
 
 
 class UploadManager:
@@ -13,6 +14,7 @@ class UploadManager:
         self.platforms = {
             "tiktok": TikTokPlatform(cfg),
             "instagram": InstagramPlatform(cfg),
+            "youtube": YouTubePlatform(cfg),
         }
 
     def get(self, name: str):

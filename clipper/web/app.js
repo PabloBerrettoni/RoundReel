@@ -15,8 +15,10 @@
   };
   const KIND_LABEL = { ace: "ACE", multi4: "4K", multi3: "3K", multi2: "2K", kill: "KILL" };
   const MODE_LABEL = { competitive: "Competitive", premier: "Premier", faceit: "FACEIT" };
-  const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram" };
+  const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
   const AUDIO_OPTIONS = ["game", "mic", "mix", "mix_music"];
+  const PLATFORMS = ["tiktok", "instagram", "youtube"];
+  function platformShort(p) { return p === "tiktok" ? "TikTok" : (p === "instagram" ? "IG" : "YT"); }
 
   const S = {
     state: null,
@@ -238,10 +240,10 @@
     const wrap = $("#conns");
     const plats = st.platforms || {};
     const parts = [];
-    for (const p of ["tiktok", "instagram"]) {
+    for (const p of PLATFORMS) {
       const info = plats[p] || {};
       const on = !!info.configured;
-      const label = p === "tiktok" ? "TikTok" : "IG";
+      const label = platformShort(p);
       const title = info.detail || (on ? t("conns.connected") : t("conns.disconnected"));
       parts.push(`<span class="chip ${on ? "on" : "off"}" data-creds="1" title="${esc(title)}">${label}</span>`);
     }
@@ -268,10 +270,10 @@
 
   function platformMarks(c) {
     const out = [];
-    for (const p of ["tiktok", "instagram"]) {
+    for (const p of PLATFORMS) {
       const r = (c.post_results || {})[p];
       if (!r) continue;
-      const label = p === "tiktok" ? "TikTok" : "IG";
+      const label = platformShort(p);
       let cls = "st-pending", txt = label;
       if (r.status === "posted") {
         if (r.mode === "inbox") { txt = "📥 TikTok"; cls = "st-ok"; }
@@ -368,6 +370,7 @@
     }
     $("#btnTiktok").disabled = !has;
     $("#btnInstagram").disabled = !has;
+    $("#btnYoutube").disabled = !has;
     $("#btnDelete").disabled = !has;
     // music option availability
     const musicAvail = !!(S.state && S.state.defaults && S.state.defaults.music_available);
@@ -532,8 +535,9 @@
       warn.classList.remove("hidden");
       const platformName = PLATFORM_LABEL[platform];
       const detail = info.detail || t("publish.warn_detail_fallback");
-      const tiktokHint = platform === "tiktok" ? " " + t("publish.warn_tiktok_hint") : "";
-      warn.innerHTML = `<b>${esc(t("publish.warn_title", { platform: platformName }))}</b> ${esc(detail)}<br>${tiktokHint} ${t("publish.warn_docs")}`;
+      const hint = platform === "tiktok" ? " " + t("publish.warn_tiktok_hint")
+        : platform === "youtube" ? " " + t("publish.warn_youtube_hint") : "";
+      warn.innerHTML = `<b>${esc(t("publish.warn_title", { platform: platformName }))}</b> ${esc(detail)}<br>${hint} ${t("publish.warn_docs")}`;
       submit.disabled = true;
     }
   }
@@ -543,9 +547,10 @@
     if (!c) return;
     S.publishing = { platform, clipId: c.id };
     const isTt = platform === "tiktok";
-    $("#pubLogo").textContent = isTt ? "TT" : "IG";
-    $("#pubLogo").classList.toggle("ig", !isTt);
-    $("#pubTitle").textContent = t(isTt ? "publish.up_title_tiktok" : "publish.up_title_instagram");
+    const logo = platform === "tiktok" ? "TT" : (platform === "instagram" ? "IG" : "YT");
+    $("#pubLogo").textContent = logo;
+    $("#pubLogo").classList.toggle("ig", platform === "instagram");
+    $("#pubTitle").textContent = t("publish.up_title_" + platform);
     $("#pubSub").textContent = `${KIND_LABEL[c.kind] || c.title} · ${mapName(c.map)} · ${fmtDur(c.duration)} · ${c.weapon || ""}`;
     $("#pubOpts").textContent = `${audioText(c)}  ·  ${fmtLabel(currentFormat(c))}`;
     const ta = $("#pubCaption");
@@ -555,7 +560,7 @@
     $("#pubAiCtx").value = "";
     $("#pubAi").classList.remove("spin");
     $("#pubAi").disabled = false;
-    $("#pubSubmit").textContent = t(isTt ? "publish.submit_tiktok" : "publish.submit_instagram");
+    $("#pubSubmit").textContent = t("publish.submit_" + platform);
     $("#pubSubmit").classList.remove("busy");
     const studioBtn = $("#pubStudio");
     studioBtn.classList.toggle("hidden", !isTt);
@@ -640,7 +645,7 @@
         if (idx >= 0) S.clips[idx] = { ...S.clips[idx], ...res.clip };
       }
       closePublish();
-      toast(t(platform === "tiktok" ? "publish.uploading_tiktok" : "publish.uploading_instagram"));
+      toast(t("publish.uploading_" + platform));
       S.sig = "";
       loadState();
     } catch (e) {
@@ -694,7 +699,7 @@
 
   function detectResultToasts(st) {
     for (const c of (st.clips || [])) {
-      for (const p of ["tiktok", "instagram"]) {
+      for (const p of PLATFORMS) {
         const r = (c.post_results || {})[p];
         if (!r) continue;
         const key = c.id + "|" + p;
@@ -879,6 +884,17 @@
       const igOn = !!igInfo.configured;
       setCredBadge("#igCredStatus", igOn ? t("creds.status_connected") : t("creds.status_not_connected"),
         igOn, igInfo.detail || "");
+
+      const yt = res.youtube || {};
+      $("#ytClientId").value = yt.client_id || "";
+      $("#ytClientSecret").value = "";
+      $("#ytClientSecret").placeholder = yt.has_secret ? t("creds.saved_placeholder") : t("creds.empty_placeholder");
+      $("#ytRedirect").value = yt.redirect_uri || "";
+      $("#ytPrivacy").value = ["public", "unlisted", "private"].includes(yt.privacy_status) ? yt.privacy_status : "public";
+      const ytInfo = (res.platforms || {}).youtube || {};
+      const ytOn = !!ytInfo.configured;
+      setCredBadge("#ytCredStatus", ytOn ? t("creds.status_connected") : t("creds.status_not_connected"),
+        ytOn, ytInfo.detail || "");
     } catch (e) {
       toast(t("settings.toast_failed", { error: e.message }));
     }
@@ -889,6 +905,9 @@
     $("#ttFlow").classList.add("hidden");
     $("#ttAuthUrl").value = "";
     $("#ttRedirectPasted").value = "";
+    $("#ytFlow").classList.add("hidden");
+    $("#ytAuthUrl").value = "";
+    $("#ytRedirectPasted").value = "";
     loadIntegrations();
   }
 
@@ -975,6 +994,69 @@
       loadState();
     } catch (e) {
       toast(t("creds.tt_failed", { error: e.message }), 5600);
+    } finally {
+      btn.classList.remove("busy");
+      btn.textContent = oldLabel;
+    }
+  }
+
+  async function startYouTubeAuth() {
+    const btn = $("#ytStart");
+    if (btn.classList.contains("busy")) return;
+    const oldLabel = btn.textContent;
+    btn.classList.add("busy");
+    btn.textContent = t("creds.yt_starting");
+    try {
+      const res = await api("/api/auth/youtube/start", {
+        method: "POST",
+        body: {
+          client_id: ($("#ytClientId").value || "").trim(),
+          client_secret: ($("#ytClientSecret").value || "").trim(),
+          redirect_uri: ($("#ytRedirect").value || "").trim(),
+          privacy_status: $("#ytPrivacy").value || "public",
+        },
+      });
+      $("#ytAuthUrl").value = res.auth_url || "";
+      $("#ytRedirectPasted").value = "";
+      $("#ytFlow").classList.remove("hidden");
+      await loadIntegrations();
+    } catch (e) {
+      toast(t("creds.yt_failed", { error: e.message }), 5600);
+    } finally {
+      btn.classList.remove("busy");
+      btn.textContent = oldLabel;
+    }
+  }
+
+  async function copyYouTubeUrl() {
+    const url = $("#ytAuthUrl").value || "";
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(t("creds.tt_link_copied"));
+    } catch (e) {
+      const input = $("#ytAuthUrl");
+      try { input.select(); document.execCommand("copy"); toast(t("creds.tt_link_copied")); } catch (err) {}
+    }
+  }
+
+  async function finishYouTubeAuth() {
+    const pasted = ($("#ytRedirectPasted").value || "").trim();
+    if (!pasted) { toast(t("creds.yt_need_redirect")); return; }
+    const btn = $("#ytFinish");
+    if (btn.classList.contains("busy")) return;
+    const oldLabel = btn.textContent;
+    btn.classList.add("busy");
+    btn.textContent = t("creds.yt_finishing");
+    try {
+      const res = await api("/api/auth/youtube/complete", { method: "POST", body: { redirect: pasted } });
+      $("#ytFlow").classList.add("hidden");
+      $("#ytRedirectPasted").value = "";
+      toast(res.message || t("creds.yt_connected"), 4600);
+      await loadIntegrations();
+      loadState();
+    } catch (e) {
+      toast(t("creds.yt_failed", { error: e.message }), 5600);
     } finally {
       btn.classList.remove("busy");
       btn.textContent = oldLabel;
@@ -1080,6 +1162,7 @@
     $("#btnHighlights").addEventListener("click", toggleHighlights);
     $("#btnTiktok").addEventListener("click", () => openPublish("tiktok"));
     $("#btnInstagram").addEventListener("click", () => openPublish("instagram"));
+    $("#btnYoutube").addEventListener("click", () => openPublish("youtube"));
     $("#btnDelete").addEventListener("click", openConfirm);
 
     $("#conns").addEventListener("click", (ev) => {
@@ -1135,6 +1218,10 @@
     $("#ttFinish").addEventListener("click", finishTikTokAuth);
     $("#ttCopyUrl").addEventListener("click", copyTikTokUrl);
     $("#igConnect").addEventListener("click", connectInstagram);
+    $("#ytStart").addEventListener("click", startYouTubeAuth);
+    $("#ytFinish").addEventListener("click", finishYouTubeAuth);
+    $("#ytCopyUrl").addEventListener("click", copyYouTubeUrl);
+    $("#updateBtn").addEventListener("click", openUpdatePage);
 
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape") return;
@@ -1155,6 +1242,30 @@
     });
   }
 
+  // ------------------------------------------------------------------ //
+  // Update suggestion (one lightweight check at startup, cached server-side)
+  // ------------------------------------------------------------------ //
+  async function checkUpdate() {
+    try {
+      const res = await fetch("/api/update", { cache: "no-store" }).then((r) => r.json());
+      const btn = $("#updateBtn");
+      if (!res || !res.ok || !res.update_available) { if (btn) btn.classList.add("hidden"); return; }
+      if (btn) {
+        btn.textContent = "⬇ " + t("update.available", { version: res.latest });
+        btn.title = t("update.tooltip");
+        btn.classList.remove("hidden");
+      }
+    } catch (e) { /* offline: ignore */ }
+  }
+
+  async function openUpdatePage() {
+    try {
+      await api("/api/update/open", { method: "POST", body: {} });
+    } catch (e) {
+      toast(t("update.open_failed", { error: e.message }), 4200);
+    }
+  }
+
   function startPolling() {
     clearInterval(S.pollTimer);
     S.pollTimer = setInterval(() => {
@@ -1167,6 +1278,7 @@
     await loadI18n();
     bindEvents();
     loadState();
+    checkUpdate();
     startPolling();
   })();
 })();

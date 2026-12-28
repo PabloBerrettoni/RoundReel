@@ -29,6 +29,7 @@ RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier y FAC
    - **✂️ Acortar a highlights**: deja solo los segundos alrededor de cada kill, con el audio continuo entre cortes.
    - **Subir a TikTok**: abrí **TikTok Studio (PC)** para publicar desde la PC sin configurar APIs (copia el título y te muestra el archivo para arrastrarlo), o conectá la API si querés publicación directa.
    - **Subir a Instagram**: publicación directa vía API (opcional, ver [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
+   - **YouTube Shorts**: subida directa vía YouTube Data API v3 (opcional, ver [`docs/PUBLICAR.es.md`](docs/PUBLICAR.es.md)). Los clips verticales 9:16 son los ideales.
    - El engranaje ⚙️ configura el **idioma**, el **micrófono** que se usa para tu voz en los clips (por defecto, el micrófono predeterminado de Windows; si OBS está abierto, cerrá OBS y reabrí RoundReel para aplicar el cambio) y el límite de espacio de la carpeta de clips (se borran los más viejos automáticamente).
 
 ### Idioma
@@ -42,6 +43,9 @@ No necesitás ninguna clave ni credencial para usar RoundReel ni para publicar c
 - **Títulos con IA**: URL base, modelo y API key de cualquier endpoint compatible con OpenAI Chat Completions. Si lo dejás vacío, usa el generador local de títulos (en inglés o español según el idioma de la app). La clave queda solo en esta PC y no se vuelve a mostrar después de guardarla.
 - **API de TikTok (opcional)**: Client Key, Client Secret, Redirect URI (tiene que coincidir con tu app en developers.tiktok.com) y modo (publicación directa con app auditada, o borradores a la bandeja). Clic en **Conectar TikTok** → iniciá sesión en el navegador → pegá la URL completa de redirección → **Terminar conexión**.
 - **Instagram Graph API (opcional)**: Meta App ID, App Secret, token de usuario de Graph API Explorer y Page ID opcional → **Conectar Instagram**. Requiere cuenta de Instagram Creador/Negocio vinculada a una Página de Facebook y tu propia app de Meta. Guía paso a paso en [`docs/PUBLICAR.es.md`](docs/PUBLICAR.es.md).
+- **YouTube Shorts (opcional)**: Google OAuth Client ID, Client Secret, Authorized redirect URI (debe coincidir con Google Cloud; por defecto `http://localhost:8765/oauth/youtube/callback`) y privacidad por defecto (Público / Oculto / Privado) → **Conectar YouTube**. Requiere un proyecto de Google Cloud con YouTube Data API v3 habilitada y un OAuth 2.0 Client ID (Web application). Guía en [`docs/PUBLICAR.es.md`](docs/PUBLICAR.es.md).
+
+Al abrir la app se consulta GitHub Releases una vez (con caché): si hay una versión nueva aparece un botón verde **⬇ Actualización disponible: vX.Y.Z** arriba; al tocarlo se abre la página de la release. No descarga ni instala nada automáticamente.
 
 Los secretos se guardan solo en tu PC (`data\secrets\` en modo portable o `%LOCALAPPDATA%\RoundReel\data\secrets` por defecto), nunca en el repositorio ni dentro del `.exe`. La API local solo informa si hay una credencial configurada, nunca devuelve el secreto.
 

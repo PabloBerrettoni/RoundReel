@@ -54,3 +54,23 @@ python -m clipper auth instagram --app-id TU_APP_ID --app-secret TU_APP_SECRET -
 RoundReel exchanges the short-lived token for a long-lived one (~60 days) and finds the Page linked to your professional Instagram account. The app refreshes it automatically while you use it.
 
 > Note: if you only have the `.exe` (no Python), the Instagram API is configured through the in-app **Accounts & AI** modal. TikTok Studio on PC remains the zero-credential option for TikTok.
+
+---
+
+## YouTube Shorts (YouTube Data API v3)
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) → create/select a project.
+2. **APIs & Services → Library** → enable **YouTube Data API v3**.
+3. **APIs & Services → OAuth consent screen**: configure it (External is fine); add your Google account as a **Test user** while the app is in Testing mode.
+4. **Credentials → Create credentials → OAuth client ID → Web application**. In **Authorized redirect URIs** add exactly:
+   `http://localhost:8765/oauth/youtube/callback`
+   (or the redirect URI shown in RoundReel if you changed the dashboard port).
+5. In RoundReel open **Accounts & AI → YouTube Shorts (optional)**, enter the Client ID and Client Secret, keep the same Redirect URI, choose default privacy (Public / Unlisted / Private) and click **Connect YouTube**.
+6. Log in with the Google account that owns your YouTube channel and allow access. The browser redirects to `http://localhost:8765/oauth/youtube/callback` — if RoundReel is running it shows a page reminding you to copy the full URL from the address bar. Paste that full URL into the modal and click **Finish connection**.
+7. Select a clip → **YouTube Shorts** → write title/caption → **Publish to YouTube Shorts**.
+
+Notes:
+- Use the **Vertical 9:16** format for Shorts. RoundReel extracts the first line as the video title (max 100 chars), keeps the full caption as description and adds `#Shorts` automatically.
+- Uploading costs ~1600 quota units per video; the default Google Cloud quota is 10,000 units/day (~6 uploads/day).
+- New/unverified Google Cloud projects may have uploads restricted by YouTube (e.g. forced private) until the project/API passes YouTube's audit/verification. Check the YouTube Data API quota/audit settings in Google Cloud.
+- Privacy can be changed in the modal or with `youtube.privacy_status` in `config.toml`.

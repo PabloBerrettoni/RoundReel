@@ -94,12 +94,12 @@ TOOL_DEFS: list[dict[str, Any]] = [
     },
     {
         "name": "publish_clip",
-        "description": "Queue publishing a clip to TikTok or Instagram using configured API credentials. Ask the user before calling. Blocked while CS2 is running.",
+        "description": "Queue publishing a clip to TikTok, Instagram or YouTube Shorts using configured API credentials. Ask the user before calling. Blocked while CS2 is running.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "id": {"type": "string"},
-                "platform": {"type": "string", "enum": ["tiktok", "instagram"]},
+                "platform": {"type": "string", "enum": ["tiktok", "instagram", "youtube"]},
                 "caption": {"type": "string"},
                 "format": {"type": "string", "enum": ["vertical", "horizontal"]},
                 "audio": {"type": "string", "enum": ["game", "mic", "mix", "mix_music"]},
@@ -351,7 +351,7 @@ def _tool_publish_clip(ctx, args: dict) -> Any:
     clip = _get_clip(ctx, args.get("id"))
     clip_id = clip["id"]
     platform = str(args.get("platform") or "").strip().lower()
-    if platform not in ("tiktok", "instagram"):
+    if platform not in ("tiktok", "instagram", "youtube"):
         raise ToolError(t("api.platform_invalid"))
     fmt, audio = _fmt_audio(args, clip)
     caption = str(args.get("caption") or "").strip()[:2200] or str(clip.get("caption") or "")

@@ -24,6 +24,7 @@
           <span class="status-text" id="statusText" data-i18n="app.starting">Starting…</span>
         </div>
         <div class="conns" id="conns"></div>
+        <button class="update-chip hidden" id="updateBtn" type="button"></button>
         <button class="icon-btn" id="btnCreds" title="Accounts &amp; AI credentials (optional)" aria-label="Accounts and AI credentials" data-i18n-title="header.creds_tooltip" data-i18n-aria-label="header.creds_aria">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4l4 4M14 7l2 2"/></svg>
         </button>
@@ -95,6 +96,10 @@
         <button class="big-btn instagram" id="btnInstagram" disabled>
           <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.15" fill="currentColor" stroke="none"/></svg>
           <span data-i18n="actions.upload_instagram">Upload to Instagram</span>
+        </button>
+        <button class="big-btn youtube" id="btnYoutube" disabled>
+          <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="currentColor" aria-hidden="true"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.76-1.77C18.25 5 12 5 12 5s-6.25 0-7.84.43A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.76 1.77C5.75 19 12 19 12 19s6.25 0 7.84-.43a2.5 2.5 0 0 0 1.76-1.77A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15.2V8.8L15.5 12 10 15.2z"/></svg>
+          <span data-i18n="actions.upload_youtube">YouTube Shorts</span>
         </button>
         <button class="big-btn danger" id="btnDelete" disabled>
           <svg viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
@@ -319,6 +324,45 @@
             </div>
             <div class="cred-actions">
               <button class="big-btn big-compact" id="igConnect" data-i18n="creds.ig_connect">Connect Instagram</button>
+            </div>
+          </div>
+
+          <div class="cred-section">
+            <div class="cred-head">
+              <span class="cred-title" data-i18n="creds.yt_title">YouTube Shorts (optional)</span>
+              <span class="cred-badge" id="ytCredStatus"></span>
+            </div>
+            <div class="quota-hint" data-i18n="creds.yt_desc">Publish vertical clips as YouTube Shorts via YouTube Data API v3. Requires a Google Cloud project with YouTube Data API v3 enabled and an OAuth 2.0 Client ID (Web application) whose Authorized redirect URI matches the field below. See docs/PUBLICAR.md.</div>
+            <div class="cred-grid">
+              <label class="cred-field"><span data-i18n="creds.yt_client_id_label">Google OAuth Client ID</span>
+                <input id="ytClientId" class="cred-input" type="text" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field"><span data-i18n="creds.yt_client_secret_label">Google OAuth Client Secret</span>
+                <input id="ytClientSecret" class="cred-input" type="password" autocomplete="new-password" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.yt_redirect_label">Authorized redirect URI (must match Google Cloud)</span>
+                <input id="ytRedirect" class="cred-input" type="url" placeholder="http://localhost:8765/oauth/youtube/callback" autocomplete="off" spellcheck="false"></label>
+              <label class="cred-field cred-full"><span data-i18n="creds.yt_privacy_label">Default privacy</span>
+                <select id="ytPrivacy" class="mic-select">
+                  <option value="public" data-i18n="creds.yt_privacy_public">Public</option>
+                  <option value="unlisted" data-i18n="creds.yt_privacy_unlisted">Unlisted</option>
+                  <option value="private" data-i18n="creds.yt_privacy_private">Private</option>
+                </select></label>
+            </div>
+            <div class="cred-actions">
+              <button class="big-btn big-compact" id="ytStart" data-i18n="creds.yt_start">Connect YouTube</button>
+            </div>
+            <div class="tt-flow hidden" id="ytFlow">
+              <div class="quota-hint" data-i18n="creds.yt_flow_hint">1) Log in with the Google account that owns your YouTube channel and allow access. 2) The browser redirects to the redirect URI (copy the full URL; it contains code=…). 3) Paste that full URL below and click Finish connection.</div>
+              <label class="cred-field cred-full"><span data-i18n="creds.yt_auth_url_label">Or open this URL manually</span>
+                <div class="cred-url-row">
+                  <input id="ytAuthUrl" class="cred-input" type="text" readonly>
+                  <button class="ghost mic-refresh" id="ytCopyUrl" type="button" data-i18n="creds.tt_copy_link">Copy URL</button>
+                </div>
+              </label>
+              <label class="cred-field cred-full"><span data-i18n="creds.yt_paste_label">Redirect URL (or just the code)</span>
+                <input id="ytRedirectPasted" class="cred-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste the full redirect URL here" data-i18n-placeholder="creds.yt_paste_placeholder"></label>
+              <div class="cred-actions">
+                <button class="big-btn big-compact" id="ytFinish" data-i18n="creds.yt_finish">Finish connection</button>
+              </div>
             </div>
           </div>
 

@@ -23,12 +23,24 @@ from .quota import clips_dir_bytes
 from .tiktok_pc import open_tiktok_studio
 from .uploads.base import UploadError
 from .uploads.tiktok import DEFAULT_SCOPES, TikTokPlatform
+from .uploads.youtube import DEFAULT_SCOPES as YOUTUBE_SCOPES, YouTubePlatform, default_redirect_uri as youtube_redirect_uri
 from .util import is_process_running, log
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
 VALID_FORMATS = ("vertical", "horizontal")
 VALID_AUDIO = ("game", "mic", "mix", "mix_music")
+
+YOUTUBE_CALLBACK_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoundReel - YouTube</title>
+<style>body{background:#0b0f14;color:#e9eef5;font-family:Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px}
+.card{max-width:560px;background:#121821;border:1px solid rgba(255,122,26,.4);border-radius:18px;padding:26px 28px;line-height:1.55}
+h1{font-size:20px;margin:0 0 10px;color:#ff9a4a}b{color:#fff}code{background:#0a0e13;padding:2px 6px;border-radius:6px}</style></head>
+<body><div class="card"><h1>YouTube authorization received</h1>
+<p>Copy the <b>full URL</b> from your browser's address bar (it contains <code>code=...</code>)
+and paste it into <b>RoundReel &rarr; Accounts &amp; AI &rarr; YouTube Shorts &rarr; Finish connection</b>.</p>
+<p>You can close this tab afterwards.</p></div></body></html>"""
 
 
 class PlatformStatusCache:
@@ -96,6 +108,7 @@ class Dashboard:
         self.on_show_window = on_show_window
         self.platform_cache = PlatformStatusCache(uploads)
         self.tiktok_oauth: dict | None = None
+        self.youtube_oauth: dict | None = None
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
         self.last_ui_seen = time.time()
@@ -206,7 +219,7 @@ class Dashboard:
         }
 
     def integrations_payload(self) -> dict:
-        """Non-sensitive view of AI / TikTok / Instagram configuration."""
+        """Non-sensitive view of AI / TikTok / Instagram / YouTube configuration."""
         cfg = self.cfg
         ai = cfg.section("ai")
         try:
@@ -217,6 +230,10 @@ class Dashboard:
             ig_sec = self.uploads.get("instagram").load_secrets()
         except Exception:
             ig_sec = {}
+        try:
+            yt_sec = self.uploads.get("youtube").load_secrets()
+        except Exception:
+            yt_sec = {}
         return {
             "language": get_language(),
             "ai": {
@@ -238,6 +255,14 @@ class Dashboard:
                 "has_token": bool(ig_sec.get("user_token") or ig_sec.get("page_token")),
                 "username": str(ig_sec.get("username") or ""),
                 "page_name": str(ig_sec.get("page_name") or ""),
+            },
+            "youtube": {
+                "client_id": str(yt_sec.get("client_id") or ""),
+                "redirect_uri": str(yt_sec.get("redirect_uri") or youtube_redirect_uri(cfg)),
+                "has_secret": bool(yt_sec.get("client_secret")),
+                "has_token": bool(yt_sec.get("access_token") or yt_sec.get("refresh_token")),
+                "privacy_status": str(cfg.get("youtube.privacy_status", "public") or "public"),
+                "channel_title": str(yt_sec.get("channel_title") or ""),
             },
             "platforms": self.platform_cache.get(force=False),
         }
@@ -287,6 +312,14 @@ class ApiHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
+    def _send_html(self, html: str, code: int = 200):
+        body = html.encode("utf-8")
+        self._headers(code, "text/html; charset=utf-8", len(body))
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
+
     def _error(self, code: int, message: str):
         self._send_json({"ok": False, "error": message}, code=code)
 
@@ -332,9 +365,17 @@ class ApiHandler(BaseHTTPRequestHandler):
             return self._serve_static(path[len("/static/"):])
         if path == "/favicon.ico":
             return self._serve_static("favicon.ico")
+        if path == "/oauth/youtube/callback":
+            # Google redirects here after consent. We keep the URL intact so the user can
+            # copy it into RoundReel (paste flow); this page only shows instructions.
+            return self._send_html(YOUTUBE_CALLBACK_HTML)
         if path == "/mcp":
             # MCP uses POST /mcp (stateless Streamable HTTP). We do not offer an SSE stream.
             return self._send_empty(405, {"Allow": "POST"})
+        if path == "/api/update":
+            from .updates import check_for_update
+            force = query.get("force", ["0"])[0] in ("1", "true")
+            return self._send_json({"ok": True, **check_for_update(force=force)})
         if path == "/api/ping":
             return self._send_json({"ok": True, "app": APP_NAME})
         if path == "/api/i18n":
@@ -410,6 +451,19 @@ class ApiHandler(BaseHTTPRequestHandler):
                 return self._auth_tiktok_start(body)
             if path == "/api/auth/tiktok/complete":
                 return self._auth_tiktok_complete(body)
+            if path == "/api/auth/youtube/start":
+                return self._auth_youtube_start(body)
+            if path == "/api/auth/youtube/complete":
+                return self._auth_youtube_complete(body)
+            if path == "/api/update/open":
+                from .updates import check_for_update
+                info = check_for_update()
+                url = info.get("html_url") or "https://github.com/PabloBerrettoni/RoundReel/releases"
+                try:
+                    webbrowser.open(url, new=2)
+                except Exception as e:
+                    return self._error(500, str(e))
+                return self._send_json({"ok": True, "url": url})
             if path == "/api/settings":
                 resp: dict = {"ok": True}
                 if "max_total_gb" in body:
@@ -653,6 +707,81 @@ class ApiHandler(BaseHTTPRequestHandler):
         return self._send_json({"ok": True, "message": t("creds.tt_connected"),
                                 "platform": fresh.get("tiktok"), "platforms": fresh})
 
+    def _auth_youtube_start(self, body: dict):
+        plat = self.ctx.uploads.get("youtube")
+        sec = plat.load_secrets()
+        client_id = str(body.get("client_id") or "").strip() or str(sec.get("client_id") or "")
+        client_secret = str(body.get("client_secret") or "").strip() or str(sec.get("client_secret") or "")
+        redirect_uri = (str(body.get("redirect_uri") or "").strip()
+                        or str(sec.get("redirect_uri") or youtube_redirect_uri(self.ctx.cfg)))
+        privacy = str(body.get("privacy_status") or "").strip().lower()
+        if privacy in ("public", "unlisted", "private"):
+            self.ctx.cfg.set_override("youtube.privacy_status", privacy)
+        if not (client_id and client_secret):
+            return self._error(400, t("api.youtube_start_required"))
+        try:
+            url, state = YouTubePlatform.build_authorize_url(client_id, redirect_uri, YOUTUBE_SCOPES)
+        except Exception as e:
+            return self._error(400, str(e))
+        sec.update({"client_id": client_id, "client_secret": client_secret,
+                    "redirect_uri": redirect_uri, "scopes": YOUTUBE_SCOPES})
+        plat.save_secrets(sec)
+        self.ctx.youtube_oauth = {
+            "state": state, "client_id": client_id, "client_secret": client_secret,
+            "redirect_uri": redirect_uri, "scopes": YOUTUBE_SCOPES, "at": time.time(),
+        }
+        try:
+            opened = bool(webbrowser.open(url, new=2))
+        except Exception:
+            opened = False
+        return self._send_json({"ok": True, "auth_url": url, "redirect_uri": redirect_uri, "opened": opened})
+
+    def _auth_youtube_complete(self, body: dict):
+        pasted = str(body.get("redirect") or body.get("url") or body.get("code") or "").strip()
+        if not pasted:
+            return self._error(400, t("api.youtube_redirect_required"))
+        pending = getattr(self.ctx, "youtube_oauth", None)
+        if not isinstance(pending, dict) or time.time() - float(pending.get("at") or 0) > 1200:
+            return self._error(400, t("api.youtube_no_pending"))
+        code = pasted
+        if "code=" in pasted or "error=" in pasted or pasted.startswith("http"):
+            qs = parse_qs(urlparse(pasted).query)
+            if qs.get("error"):
+                detail = (qs.get("error_description") or qs.get("error") or ["error"])[0]
+                return self._error(400, t("youtube.oauth_rejected", msg=detail))
+            code = (qs.get("code") or [""])[0]
+        if not code:
+            return self._error(400, t("api.youtube_redirect_required"))
+        plat = self.ctx.uploads.get("youtube")
+        try:
+            data = YouTubePlatform.exchange_code(pending["client_id"], pending["client_secret"],
+                                                 code, pending["redirect_uri"])
+        except UploadError as e:
+            return self._error(400, e.user_message())
+        except Exception as e:
+            return self._error(400, str(e))
+        now = time.time()
+        sec = plat.load_secrets()
+        sec.update({
+            "client_id": pending["client_id"], "client_secret": pending["client_secret"],
+            "redirect_uri": pending["redirect_uri"], "scopes": pending["scopes"],
+            "access_token": data["access_token"],
+            "access_token_expires_at": now + float(data.get("expires_in") or 3600),
+            "refresh_token": data.get("refresh_token") or sec.get("refresh_token"),
+            "scope": data.get("scope") or pending["scopes"],
+            "token_type": data.get("token_type"),
+        })
+        try:
+            info = YouTubePlatform.fetch_channel(sec["access_token"])
+            sec.update({k: v for k, v in info.items() if v})
+        except Exception as e:
+            log.warning("YouTube channel lookup failed: %s", e)
+        plat.save_secrets(sec)
+        self.ctx.youtube_oauth = None
+        fresh = self.ctx.refresh_platform_status()
+        return self._send_json({"ok": True, "message": t("creds.yt_connected"),
+                                "platform": fresh.get("youtube"), "platforms": fresh})
+
     # -- clip actions ------------------------------------------------------
     def _get_clip_or_404(self, clip_id: str) -> dict | None:
         clip = self.ctx.library.get_clip(clip_id)
@@ -782,7 +911,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         if clip is None:
             return
         platform = str(body.get("platform") or "").lower()
-        if platform not in ("tiktok", "instagram"):
+        if platform not in ("tiktok", "instagram", "youtube"):
             return self._error(400, t("api.platform_invalid"))
         fmt = body.get("format") if body.get("format") in VALID_FORMATS else (clip.get("format") or "vertical")
         audio = body.get("audio") if body.get("audio") in VALID_AUDIO else (clip.get("audio") or "mix")

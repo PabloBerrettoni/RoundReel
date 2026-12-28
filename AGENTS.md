@@ -82,7 +82,8 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | `GET /api/state` | Full state: `app`, `version`, `language`, `engine` (OBS/CS2/recording status + errors), `clips[]` (id, caption, variants, render_state, post_results…), `platforms`, `worker`, `quota`, `defaults`. |
 | `GET /api/i18n?lang=en\|es` | Locale messages (English default, Spanish available). |
 | `GET /api/mics` | Input devices (`devices[]` IDs/names, `selected`, `obs_running`). |
-| `GET /api/integrations` | Non-secret view of AI/TikTok/Instagram config and platform status. **Never returns keys/secrets**, only booleans such as `has_key`, `has_secret`, `has_token`. |
+| `GET /api/integrations` | Non-secret view of AI/TikTok/Instagram/YouTube config and platform status. **Never returns keys/secrets**, only booleans such as `has_key`, `has_secret`, `has_token`. |
+| `GET /api/update` | Checks latest GitHub release (cached in memory ~6 h, only on request): `{current, latest, update_available, html_url, download_url}`. |
 | `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, language: "en"\|"es"\|"pt"}`. Mic changes apply immediately if OBS is closed; otherwise response `mic_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
 | `POST /api/open_folder` | `{folder: "clips"\|"media"\|"sessions"\|"data"}` (default `clips`). Opens that folder in Windows Explorer. |
 | `POST /mcp` | Local MCP server (Streamable HTTP, stateless). See the MCP section below. |
@@ -90,12 +91,16 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | `POST /api/auth/tiktok/start` | `{client_key?, client_secret?, redirect_uri?, mode?: "direct"\|"inbox"}` (blank fields reuse saved values). Saves app credentials and opens the TikTok login URL in the browser; returns `{auth_url, redirect_uri, opened}`. |
 | `POST /api/auth/tiktok/complete` | `{redirect: "<full redirect URL or code>"}`. The human logs in at `auth_url` and supplies the redirected URL; this exchanges the code and saves tokens. Pending login expires in ~20 min. |
 | `POST /api/auth/instagram` | `{app_id?, app_secret?, token, page_id?}`. `token` is a Graph API Explorer user token; RoundReel exchanges it for a long-lived token and finds the linked Facebook Page + IG account. Blank app id/secret reuse saved values. |
+| `POST /api/auth/youtube/start` | `{client_id?, client_secret?, redirect_uri?, privacy_status?}`. Saves Google OAuth app credentials (default redirect `http://localhost:8765/oauth/youtube/callback`) and opens Google consent; returns `{auth_url, redirect_uri, opened}`. |
+| `POST /api/auth/youtube/complete` | `{redirect: "<full redirect URL or code>"}`. Exchanges Google's code for tokens and fetches the channel title. |
+| `GET /oauth/youtube/callback` | Browser landing page after Google consent; shows instructions to copy the full URL into the modal (keeps `code=...` in the address bar). |
+| `POST /api/update/open` | Opens the latest release/update URL in the browser. |
 | `POST /api/clip/{id}/preview` | `{format: "vertical"\|"horizontal", audio: "game"\|"mic"\|"mix"\|"mix_music", retry?}`. Returns `{ready, url}` if rendered, or queues rendering. **Blocked if CS2 is running** (returns error telling you to close CS2). Poll state until `variants["<format>:<audio>"].file` exists. |
 | `POST /api/clip/{id}/highlight` | `{enabled: true\|false}`. Toggles tight per-kill highlight cut; clears cached variants so next preview re-renders. Returns `highlight_cut`, `highlight_duration`. |
 | `POST /api/clip/{id}/caption` | `{caption}` (max 2200 chars). |
 | `POST /api/clip/{id}/ai_title` | `{current?, context?}`. Uses configured AI endpoint or built-in generator (in the current app language); returns `{caption, source: "api"\|"local"}`. |
 | `POST /api/clip/{id}/studio` | `{caption, audio, format}`. Renders if needed, copies caption to clipboard, opens TikTok Studio in browser and reveals MP4 in Explorer. Returns `opened` or `queued`. |
-| `POST /api/clip/{id}/upload` | `{platform: "tiktok"\|"instagram", caption, audio, format}`. Queues upload; poll `clips[].post_results[platform].status` (`uploading`, `posted`, `failed`, `not_configured`). |
+| `POST /api/clip/{id}/upload` | `{platform: "tiktok"\|"instagram"\|"youtube", caption, audio, format}`. Queues upload; poll `clips[].post_results[platform].status` (`uploading`, `posted`, `failed`, `not_configured`). |
 | `POST /api/clip/{id}/delete` | `{}`. Permanently deletes clip + rendered files. Confirm with user first. |
 | `GET /media/<relative media path>` | Streaming audio/video/thumbnails. |
 | `POST /api/show_window`, `POST /api/quit` | Show window / shut down app gracefully. |
@@ -136,6 +141,8 @@ Invoke-RestMethod -Method Post "$base/api/clip/$id/studio" -ContentType "applica
 2. Call `POST /api/auth/tiktok/start` with `client_key`, `client_secret`, `redirect_uri`, and `mode` (`"inbox"` drafts works without audit; `"direct"` requires an audited app).
 3. Tell the user to log in in the browser window, then paste the full URL from the address bar after redirect into the UI or to you; send it as `{redirect: "<url>"}` to `POST /api/auth/tiktok/complete`.
 4. Poll `GET /api/integrations` / state until `platforms.tiktok.configured` is true.
+
+**YouTube Shorts** — Requires a Google Cloud project with YouTube Data API v3 enabled and an OAuth 2.0 Client ID (Web application) with Authorized redirect URI `http://localhost:8765/oauth/youtube/callback` (or the port shown in app). User provides Client ID + Client Secret to `POST /api/auth/youtube/start` with `{client_id, client_secret, redirect_uri, privacy_status}`, logs in via the opened Google consent URL, copies the redirected full URL and sends it to `POST /api/auth/youtube/complete` as `{redirect}`. Then publish with `{"platform":"youtube","format":"vertical",...}`. Each upload costs ~1600 quota units (10k/day default); unverified Google Cloud projects may have uploads restricted by YouTube (e.g. private).
 
 **Instagram** — Requires an Instagram Creator/Business account linked to a Facebook Page and the user's own Meta app. The user gets a user access token from Graph API Explorer with `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`. Send `{app_id, app_secret, token, page_id?}` to `POST /api/auth/instagram`. Without these, Instagram upload cannot work; do not fabricate tokens.
 
@@ -182,6 +189,7 @@ python -m clipper auth tiktok|instagram ... # CLI alternatives for credentials
 - Rendering is **blocked while CS2 is running** (to protect FPS); error tells the user to close CS2.
 - A clip needs its original recording file in `Videos\RoundReel\sessions` (or configured `media_dir`); retention deletes old recordings.
 - TikTok public direct posting fails with `unaudited_client_can_only_post_to_private_accounts` until the app passes TikTok audit; use inbox mode or TikTok Studio PC.
+- YouTube Shorts: use vertical 9:16 clips; uploads cost ~1600 of the default 10,000 daily YouTube Data API quota units (~6/day); unverified Google Cloud projects may be forced private by YouTube until audited/verified.
 - Instagram Graph API requires professional IG + linked Facebook Page + Meta app token; long-lived token refreshes while used.
 - OBS must be closed when RoundReel writes its profile/scene/WebSocket config; if OBS is open on first launch, ask the user to close it and restart RoundReel.
 - The local API is unauthenticated and localhost-only; do not expose port 8765/32123 to the network.

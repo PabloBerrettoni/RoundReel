@@ -159,6 +159,13 @@ DEFAULTS: dict[str, Any] = {
         "api_version": "v23.0",
         "privacy": "public",  # informational only; IG Reels have no per-post privacy toggle via API
     },
+    "youtube": {
+        "enabled": True,
+        # public / unlisted / private. New unaudited Google Cloud projects may have uploads limited to private.
+        "privacy_status": "public",
+        "category_id": "20",  # 20 = Gaming
+        "made_for_kids": False,
+    },
     "tiktok": {
         "enabled": True,
         "mode": "direct",           # "direct" = publish publicly (needs audited app), "inbox" = send draft to TikTok inbox

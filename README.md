@@ -29,7 +29,12 @@ RoundReel automatically records your CS2 matches (Competitive, Premier and FACEI
    - **✂️ Cut to highlights**: keeps only the seconds around each kill, with continuous audio across cuts.
    - **Upload to TikTok**: use **Open TikTok Studio (PC)** to publish from your PC with no API setup (it copies the title and shows the clip in Explorer to drag in), or connect the API for direct posting.
    - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
+   - **YouTube Shorts**: direct upload via YouTube Data API v3 (optional, see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)). Vertical 9:16 clips work best.
    - The ⚙️ gear opens Settings: language, microphone selection, **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
+
+### Update notification
+
+At startup RoundReel checks GitHub Releases once (cached server-side). If a newer version exists, a green **⬇ Update available: vX.Y.Z** chip appears in the top bar; clicking it opens the release page. Nothing is downloaded or installed automatically and there is no background polling.
 
 ### AI agents & MCP
 
@@ -48,6 +53,7 @@ You do **not** need any API keys or credentials to use RoundReel or to publish w
 - **AI titles**: API base URL, model and API key for any OpenAI-compatible Chat Completions endpoint. Leave all fields empty to use the built-in local clickbait title generator (English or Spanish, matching the app language). The key is stored only in this PC's app data folder and is never shown again after saving.
 - **TikTok API (optional)**: Client Key, Client Secret, Redirect URI (must match your app at developers.tiktok.com), and posting mode (direct post with an audited app, or inbox drafts). Click **Connect TikTok** → log in to TikTok in the browser → paste the full redirect URL back → **Finish connection**. Tokens are saved locally and refreshed automatically.
 - **Instagram Graph API (optional)**: Meta App ID, Meta App Secret, a User access token from Graph API Explorer and an optional Facebook Page ID (auto-detected if empty) → **Connect Instagram**. Requires an Instagram Creator/Business account linked to a Facebook Page and your own Meta app. Step-by-step guide: [`docs/PUBLICAR.md`](docs/PUBLICAR.md).
+- **YouTube Shorts (optional)**: Google OAuth Client ID, Client Secret, Authorized redirect URI (must match Google Cloud, default `http://localhost:8765/oauth/youtube/callback`) and default privacy (Public / Unlisted / Private) → **Connect YouTube**. Requires a Google Cloud project with YouTube Data API v3 enabled and an OAuth 2.0 Client ID (Web application). See [`docs/PUBLICAR.md`](docs/PUBLICAR.md).
 
 All secrets are stored only on your PC (`data\secrets\` in portable mode, `%LOCALAPPDATA%\RoundReel\data\secrets` by default) and are never committed to the repository or bundled in the `.exe`. The local API only returns whether a credential is configured, never the secret itself.
 
@@ -92,7 +98,8 @@ The `.exe` is portable (a single file). Defaults:
 - Highlight cut per kill with continuous audio between segments.
 - Clip-aware titles: built-in clickbaiter generator (English or Argentinian Spanish) plus optional OpenAI-compatible AI.
 - Configurable clip storage quota and recording retention.
-- Publishing: TikTok Studio on PC without API; official TikTok/Instagram APIs optional.
+- Publishing: TikTok Studio on PC without API; official TikTok/Instagram/YouTube Shorts APIs optional.
+- Update notification when a newer GitHub release exists (manual click-to-download).
 
 ## Development from source
 
@@ -120,4 +127,4 @@ See [`docs/PUBLICAR.md`](docs/PUBLICAR.md) (English) / [`docs/PUBLICAR.es.md`](d
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). RoundReel is not affiliated with Valve, OBS Studio, TikTok or Meta. Counter-Strike is a trademark of Valve Corporation. The `.exe` bundles FFmpeg/ffprobe under their own license (see [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html)).
+MIT — see [`LICENSE`](LICENSE). RoundReel is not affiliated with Valve, OBS Studio, TikTok, Meta or Google/YouTube. Counter-Strike is a trademark of Valve Corporation. The `.exe` bundles FFmpeg/ffprobe under their own license (see [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html)).

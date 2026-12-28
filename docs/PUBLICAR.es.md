@@ -48,3 +48,23 @@ python -m clipper auth instagram --app-id TU_APP_ID --app-secret TU_APP_SECRET -
 El token se canjea por uno de larga duración (la app lo renueva sola mientras la uses). Después el botón **Subir a Instagram** publica el clip vertical como Reel.
 
 > Nota: para usuarios que solo tienen el `.exe` (sin Python), la forma simple de subir a Instagram es exportar/renderizar el clip y subirlo manualmente desde la app de Instagram o el navegador. La conexión por API es para usuarios técnicos.
+
+---
+
+## YouTube Shorts (YouTube Data API v3)
+
+1. Entrá a [Google Cloud Console](https://console.cloud.google.com/) → creá/elegí un proyecto.
+2. **APIs y servicios → Biblioteca** → habilitá **YouTube Data API v3**.
+3. **APIs y servicios → Pantalla de consentimiento de OAuth**: configurala (Externo está bien); agregá tu cuenta de Google como **Usuario de prueba** mientras la app esté en modo Prueba.
+4. **Credenciales → Crear credenciales → ID de cliente de OAuth → Aplicación web**. En **URIs de redireccionamiento autorizados** agregá exactamente:
+   `http://localhost:8765/oauth/youtube/callback`
+   (o el redirect URI que muestre RoundReel si cambiaste el puerto del dashboard).
+5. En RoundReel abrí **Cuentas e IA → YouTube Shorts (opcional)**, cargá Client ID, Client Secret, dejá el mismo Redirect URI, elegí la privacidad por defecto (Público / Oculto / Privado) y tocá **Conectar YouTube**.
+6. Iniciá sesión con la cuenta de Google dueña de tu canal de YouTube y aceptá los permisos. El navegador redirige a `http://localhost:8765/oauth/youtube/callback`; si RoundReel está abierto te muestra una página recordándote copiar la URL completa de la barra de direcciones. Pegá esa URL completa en el modal y tocá **Terminar conexión**.
+7. Seleccioná un clip → **YouTube Shorts** → escribí el título/descripción → **Publicar en YouTube Shorts**.
+
+Notas:
+- Usá formato **Vertical 9:16** para Shorts. RoundReel usa la primera línea como título del video (máx. 100 caracteres), deja el texto completo como descripción y agrega `#Shorts` automáticamente.
+- Cada subida consume ~1600 unidades de cuota; la cuota por defecto de Google Cloud es 10.000/día (~6 subidas/día).
+- Los proyectos nuevos/sin verificar de Google Cloud pueden tener subidas restringidas por YouTube (por ejemplo, forzadas a privado) hasta que el proyecto/API pase la auditoría/verificación de YouTube. Revisá la cuota/auditoría de YouTube Data API en Google Cloud.
+- La privacidad se puede cambiar en el modal o con `youtube.privacy_status` en `config.toml`.

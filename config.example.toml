@@ -112,6 +112,13 @@ timeout = 25
 enabled = true
 api_version = "v23.0"
 
+[youtube]
+enabled = true
+# public / unlisted / private. Unaudited new Google Cloud projects may be forced to private by YouTube.
+privacy_status = "public"
+category_id = "20"          # 20 = Gaming
+made_for_kids = false
+
 [tiktok]
 enabled = true
 mode = "direct"
