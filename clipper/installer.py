@@ -236,8 +236,16 @@ def find_cs2_csgo_dir(cfg: Config) -> Path | None:
     cands: list[Path] = []
     custom = str(cfg.get("capture.cs2_dir", "") or "").strip()
     if custom:
+        # An explicit capture.cs2_dir is authoritative: never fall back to another install
+        # (important for portable/temp profiles, which must not overwrite the real CS2 config).
         c = Path(os.path.expandvars(os.path.expanduser(custom.strip('"'))))
-        cands += [c, c / "game" / "csgo", c / "csgo"]
+        for cand in (c, c / "game" / "csgo", c / "csgo"):
+            try:
+                if (cand / "cfg").is_dir():
+                    return cand
+            except OSError:
+                continue
+        return None
     for lib in _steam_libraries():
         cands += _cs2_candidates_from_library(lib)
         cands.append(lib / "steamapps" / "common" / "Counter-Strike Global Offensive" / "game" / "csgo")
@@ -285,6 +293,21 @@ def gsi_cfg_text(host: str = "127.0.0.1", port: int = 32123, token: str = "") ->
     }}
 }}
 '''
+
+
+def gsi_cfg_current(cfg: Config) -> bool:
+    """True when the installed CS2 GSI config matches this app's host/port/token."""
+    csgo = find_cs2_csgo_dir(cfg)
+    if csgo is None:
+        return False
+    target = csgo / "cfg" / GSI_FILENAME
+    gsi = cfg.section("gsi")
+    expected = gsi_cfg_text(str(gsi.get("host", "127.0.0.1")), int(gsi.get("port", 32123)),
+                            str(gsi.get("token", "") or ""))
+    try:
+        return target.exists() and target.read_text(encoding="utf-8", errors="ignore") == expected
+    except OSError:
+        return False
 
 
 def install_gsi_cfg(cfg: Config) -> tuple[bool, str]:

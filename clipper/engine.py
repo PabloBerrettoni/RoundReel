@@ -76,6 +76,7 @@ class Engine:
         self._next_start_after = 0.0
         self._last_housekeeping = 0.0
         self._last_gsi_retry = 0.0
+        self._last_gsi_cfg_check = 0.0
         self._last_live_clips_at = 0.0
         self._gsi_warned = False
         self.gsi_error: str | None = None
@@ -201,6 +202,20 @@ class Engine:
                     log.info("GSI config installed/refreshed while CS2 was running: %s", msg)
             except Exception as e:
                 log.debug("Runtime GSI install failed: %s", e)
+        # Self-heal a missing or stale GSI config (e.g. overwritten by another tool/test) so
+        # CS2 always points at this app's listener port/token on its next launch.
+        if now - self._last_gsi_cfg_check > 30.0:
+            self._last_gsi_cfg_check = now
+            try:
+                from .installer import gsi_cfg_current, install_gsi_cfg
+                if not gsi_cfg_current(self.cfg):
+                    ok, msg = install_gsi_cfg(self.cfg)
+                    if ok:
+                        self.gsi_error = None
+                        self.gsi_install_pending = False
+                        log.info("GSI config repaired/installed: %s", msg)
+            except Exception as e:
+                log.debug("GSI config check failed: %s", e)
         with self.lock:
             live = dict(self.live or {})
             last = self.last_gsi_at

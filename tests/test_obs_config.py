@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from clipper import media, obs_config
-from clipper.installer import _parse_library_folders, find_cs2_csgo_dir
+from clipper.installer import (_parse_library_folders, find_cs2_csgo_dir, gsi_cfg_current,
+                               install_gsi_cfg)
 
 
 class ObsSceneTests(unittest.TestCase):
@@ -50,10 +51,42 @@ class ObsSceneTests(unittest.TestCase):
             class C:
                 def get(self, k, d=None): return cfg.get(k, d)
             self.assertEqual(find_cs2_csgo_dir(C()), csgo)
+            # An explicit but invalid cs2_dir must NOT fall back to the real Steam install.
+            bad = {"capture.cs2_dir": str(root / "does-not-exist")}
+            class Bad:
+                def get(self, k, d=None): return bad.get(k, d)
+            self.assertIsNone(find_cs2_csgo_dir(Bad()))
             vdf = root / "libraryfolders.vdf"
             vdf.write_text('"libraryfolders" { "1" { "path" "D:\\\\SteamLibrary" } }', encoding="utf-8")
             libs = _parse_library_folders(vdf)
             self.assertEqual(libs[0], Path(r"D:\SteamLibrary"))
+
+    def test_gsi_cfg_install_and_current(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            csgo = root / "game" / "csgo"
+            (csgo / "cfg").mkdir(parents=True)
+            class C:
+                def get(self, k, default=None):
+                    return {"capture.cs2_dir": str(csgo)}.get(k, default)
+                def section(self, name):
+                    if name == "gsi":
+                        return {"host": "127.0.0.1", "port": 32123, "token": "tok"}
+                    if name == "capture":
+                        return {"cs2_dir": str(csgo)}
+                    return {}
+            c = C()
+            self.assertFalse(gsi_cfg_current(c))
+            ok, _msg = install_gsi_cfg(c)
+            self.assertTrue(ok)
+            self.assertTrue(gsi_cfg_current(c))
+            target = csgo / "cfg" / "gamestate_integration_roundreel.cfg"
+            self.assertIn('"uri" "http://127.0.0.1:32123"', target.read_text(encoding="utf-8"))
+            target.write_text("stale", encoding="utf-8")
+            self.assertFalse(gsi_cfg_current(c))
+            ok, _msg = install_gsi_cfg(c)
+            self.assertTrue(ok)
+            self.assertTrue(gsi_cfg_current(c))
 
     def test_mic_endpoint_validation(self):
         good = "{0.0.1.00000000}.{60bc2b2c-3e0d-46ea-8b9a-23f3ad998860}"
