@@ -121,6 +121,7 @@ class Cs2ClipsApp:
         self.uploads = UploadManager(cfg)
         self.worker = Worker(cfg, self.library, self.uploads)
         self.engine = Engine(cfg, self.library, self.worker)
+        self.engine.alert_cb = self._alert_user
         self.dash = Dashboard(cfg, self.library, self.engine, self.worker, self.uploads,
                               on_app_closed=self._on_app_closed, on_quit=self.request_shutdown,
                               on_show_window=self._on_show_window)
@@ -166,6 +167,16 @@ class Cs2ClipsApp:
                 self.worker.enqueue({"type": "process_session", "session_id": sid})
             except Exception as e:
                 log.debug("Could not inspect session file %s: %s", f, e)
+
+    def _alert_user(self, title: str, message: str) -> None:
+        """Show a tray notification for critical warnings (e.g. GSI not arriving)."""
+        log.warning("ALERT: %s - %s", title, message)
+        desktop = self.desktop
+        if desktop is not None:
+            try:
+                desktop.notify(message, title)
+            except Exception:
+                log.exception("Could not show tray notification")
 
     # ------------------------------------------------------------------ #
     def _on_app_closed(self) -> None:

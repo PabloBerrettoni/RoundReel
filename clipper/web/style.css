@@ -181,6 +181,19 @@ body {
 .chip.off { color: #6f7a87; }
 
 /* -------- grid of thumbnails -------- */
+.gsi-banner {
+  flex: none;
+  margin: 0 3px 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(220, 38, 38, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #ffd4d4;
+  font-size: clamp(10.5px, 1.05vw, 13px);
+  font-weight: 750;
+  line-height: 1.45;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
 .grid-wrap { flex: 1 1 auto; min-height: 0; }
 
 .grid {

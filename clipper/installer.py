@@ -246,6 +246,9 @@ def find_cs2_csgo_dir(cfg: Config) -> Path | None:
             except OSError:
                 continue
         return None
+    if os.environ.get("ROUNDREEL_HOME"):
+        # Isolated temporary/test profile: only touch CS2 when capture.cs2_dir is set explicitly.
+        return None
     for lib in _steam_libraries():
         cands += _cs2_candidates_from_library(lib)
         cands.append(lib / "steamapps" / "common" / "Counter-Strike Global Offensive" / "game" / "csgo")
@@ -325,6 +328,11 @@ def install_gsi_cfg(cfg: Config) -> tuple[bool, str]:
             unchanged = False
         if not unchanged:
             atomic_write_text(target, text)
+            try:
+                if target.read_text(encoding="utf-8", errors="ignore") != text:
+                    return False, t("setup.gsi_write_failed", target=target, error="read-back mismatch")
+            except OSError as e:
+                return False, t("setup.gsi_write_failed", target=target, error=e)
         # Remove old-brand config so CS2 doesn't send duplicate GSI payloads.
         for legacy in LEGACY_GSI_FILENAMES:
             old = csgo / "cfg" / legacy

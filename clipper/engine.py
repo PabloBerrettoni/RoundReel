@@ -56,6 +56,7 @@ class Engine:
         self.tracker = GsiTracker(cfg.section("capture"))
 
         self.cs2_running = False
+        self._cs2_was_running = False
         self.live = self.tracker.summary()
         self.last_gsi_at: float | None = None
 
@@ -81,6 +82,11 @@ class Engine:
         self._gsi_warned = False
         self.gsi_error: str | None = None
         self.gsi_install_pending = False
+        self.gsi_watchdog: str | None = None
+        self.alert_cb = None
+        self._cs2_seen_at: float | None = None
+        self._gsi_watchdog_active = False
+        self._gsi_cfg_repaired_while_cs2 = False
         self._capture_fallback_pending = False
         self.capture_notice: str | None = None
         self.sessions_dir = ensure_dir(Path(cfg.data_dir) / "sessions")
@@ -151,6 +157,7 @@ class Engine:
             "obs_state": self.obs_state,
             "obs_error": self.obs_error,
             "gsi_error": self.gsi_error,
+            "gsi_watchdog": self.gsi_watchdog,
             "capture_notice": self.capture_notice,
             "eligible": eligible,
             "recording_active": bool(rec and rec.get("recording") and rec.get("state") == "recording"),
@@ -184,6 +191,41 @@ class Engine:
             except Exception:
                 log.exception("finalizing session on shutdown")
 
+    def _emit_alert(self, title: str, message: str) -> None:
+        cb = self.alert_cb
+        if cb is None:
+            return
+        try:
+            cb(title, message)
+        except Exception:
+            log.exception("Could not show alert")
+
+    def _check_gsi_watchdog(self, now: float) -> None:
+        """Loud failsafe: CS2 is running but no GSI payloads arrive -> warn + alert."""
+        last = self.last_gsi_at
+        if not self.cs2_running:
+            self._cs2_seen_at = None
+            self._gsi_cfg_repaired_while_cs2 = False
+            self._gsi_watchdog_active = False
+            self.gsi_watchdog = None
+            return
+        if self._cs2_seen_at is None:
+            self._cs2_seen_at = now
+        silent = (last is None) or ((now - last) > 12.0)
+        if (now - self._cs2_seen_at) >= 12.0 and silent:
+            msg = t("alert.gsi_no_data")
+            if self._gsi_cfg_repaired_while_cs2:
+                msg = msg + " " + t("alert.gsi_cfg_repaired")
+            self.gsi_watchdog = msg
+            if not self._gsi_watchdog_active:
+                self._gsi_watchdog_active = True
+                log.warning("GSI watchdog: CS2 is running but no game data is arriving (last_gsi_age=%s)",
+                            "never" if last is None else round(now - last, 1))
+                self._emit_alert(t("alert.gsi_no_data_title"), msg)
+        else:
+            self._gsi_watchdog_active = False
+            self.gsi_watchdog = None
+
     def tick(self, now: float) -> None:
         cap = self.cfg.section("capture")
         always = bool(cap.get("always_record", False))
@@ -191,6 +233,10 @@ class Engine:
             # Pick up capture toggles changed live from Settings (Wingman/community/extra maps).
             self.tracker.capture_cfg = cap
         self.cs2_running = is_process_running(str(cap.get("game_exe", "cs2.exe")))
+        if self.cs2_running and not self._cs2_was_running:
+            # CS2 just launched: verify/repair the GSI config immediately.
+            self._last_gsi_cfg_check = 0.0
+        self._cs2_was_running = self.cs2_running
         if self.gsi_install_pending and self.cs2_running and (now - self._last_gsi_retry) > 30.0:
             self._last_gsi_retry = now
             try:
@@ -204,7 +250,7 @@ class Engine:
                 log.debug("Runtime GSI install failed: %s", e)
         # Self-heal a missing or stale GSI config (e.g. overwritten by another tool/test) so
         # CS2 always points at this app's listener port/token on its next launch.
-        if now - self._last_gsi_cfg_check > 30.0:
+        if now - self._last_gsi_cfg_check > 10.0:
             self._last_gsi_cfg_check = now
             try:
                 from .installer import gsi_cfg_current, install_gsi_cfg
@@ -214,8 +260,14 @@ class Engine:
                         self.gsi_error = None
                         self.gsi_install_pending = False
                         log.info("GSI config repaired/installed: %s", msg)
+                        if self.cs2_running:
+                            # Running CS2 still has the old config in memory; the watchdog will
+                            # tell the user to restart CS2 if data stops/is missing.
+                            self._gsi_cfg_repaired_while_cs2 = True
+                            log.warning("GSI config repaired while CS2 was running; restart CS2 to load it")
             except Exception as e:
                 log.debug("GSI config check failed: %s", e)
+        self._check_gsi_watchdog(now)
         with self.lock:
             live = dict(self.live or {})
             last = self.last_gsi_at

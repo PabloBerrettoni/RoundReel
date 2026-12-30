@@ -48,6 +48,7 @@
     stale: false,
     pollFailures: 0,
     lastCaptureNotice: "",
+    lastGsiWarning: "",
   };
 
   // ------------------------------------------------------------------ //
@@ -207,6 +208,18 @@
       S.lastCaptureNotice = capNotice;
       toast(capNotice, 9000);
     }
+    const gsiWarn = (st.engine && st.engine.gsi_watchdog) || "";
+    const banner = $("#gsiBanner");
+    if (banner) {
+      banner.classList.toggle("hidden", !gsiWarn);
+      if (gsiWarn) banner.textContent = "⚠ " + gsiWarn;
+    }
+    if (gsiWarn && gsiWarn !== S.lastGsiWarning) {
+      S.lastGsiWarning = gsiWarn;
+      toast(gsiWarn, 14000);
+    } else if (!gsiWarn) {
+      S.lastGsiWarning = "";
+    }
     S.initialized = true;
   }
 
@@ -239,6 +252,7 @@
     }
     if (e.obs_error) return setStatus("err", `OBS: ${e.obs_error}`, e.obs_error);
     if (e.gsi_error) return setStatus("err", `GSI: ${e.gsi_error}`, e.gsi_error);
+    if (e.gsi_watchdog) return setStatus("err", t("status.gsi_no_data"), e.gsi_watchdog);
     if (s) return setStatus("busy", t("status.match_preparing", { map: mapName(s.map) }));
     if (pending > 0) return setStatus("busy", t("status.creating_clips", { n: pending }));
     if (!e.cs2_running) return setStatus("idle", t("status.idle"));

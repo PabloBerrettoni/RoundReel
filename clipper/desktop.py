@@ -115,6 +115,18 @@ class DesktopUI:
                 log.debug("destroy window: %s", e)
         log.info("Desktop: window destroy requested")
 
+    def notify(self, message: str, title: str = APP_NAME) -> bool:
+        """Show a Windows tray notification (safe to call from any thread)."""
+        tray = self.tray
+        if tray is None:
+            return False
+        try:
+            tray.notify(message, title)
+            return True
+        except Exception:
+            log.exception("tray notify failed")
+            return False
+
     # -- window/tray events --------------------------------------------------
     def _on_closing(self):
         if self._really_closing:

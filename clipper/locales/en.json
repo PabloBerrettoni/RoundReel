@@ -408,5 +408,9 @@
   "publish.ig_pc_rendering": "Rendering the clip and opening Instagram…",
   "publish.ig_pc_failed": "Could not open Instagram: {error}",
   "instagram.meta_blocked_hint": "Meta blocked the developer account/app (API access blocked). Open developers.facebook.com, complete 'Confirm Account' and try again later — or use Open Instagram (PC) to upload manually.",
-  "instagram.meta_checkpoint_hint": "Meta rejected the Page token (error 190). The developer account may need 'Confirm Account' or the token permissions changed: check developers.facebook.com and reconnect Instagram in Accounts & AI. You can also use Open Instagram (PC) to upload manually."
+  "instagram.meta_checkpoint_hint": "Meta rejected the Page token (error 190). The developer account may need 'Confirm Account' or the token permissions changed: check developers.facebook.com and reconnect Instagram in Accounts & AI. You can also use Open Instagram (PC) to upload manually.",
+  "alert.gsi_no_data_title": "RoundReel: CS2 is not sending game data",
+  "alert.gsi_no_data": "CS2 is open but RoundReel is not receiving game data, so matches will NOT be recorded. Close CS2 completely (Exit) and open it again to reload the GSI config.",
+  "alert.gsi_cfg_repaired": "The GSI config was outdated/missing and RoundReel repaired it automatically, but CS2 must be restarted to load it.",
+  "status.gsi_no_data": "CS2 open — no game data (restart CS2)"
 }
