@@ -264,6 +264,7 @@ def run_app(open_window: bool = True) -> int:
             app.engine.obs_error = setup_result["obs_warning"]
         if setup_result.get("gsi_warning"):
             app.engine.gsi_error = setup_result["gsi_warning"]
+            app.engine.gsi_install_pending = True
 
     if open_window:
         # Preferred: native window (WebView2) with a tray icon; closing the window hides it to the tray.

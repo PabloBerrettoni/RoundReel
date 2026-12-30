@@ -30,7 +30,7 @@ RoundReel automatically records your CS2 matches (Competitive, Premier and FACEI
    - **Upload to TikTok**: use **Open TikTok Studio (PC)** to publish from your PC with no API setup (it copies the title and shows the clip in Explorer to drag in), or connect the API for direct posting.
    - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
    - **YouTube Shorts**: direct upload via YouTube Data API v3 (optional, see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)). Vertical 9:16 clips work best.
-   - The ⚙️ gear opens Settings: language, microphone selection, **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
+   - The ⚙️ gear opens Settings: language, microphone selection, **Video capture** (Game Capture, Window Capture or Display Capture), **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
 
 ### Update notification
 
@@ -81,7 +81,9 @@ The `.exe` is portable (a single file). Defaults:
 
 - **“OBS is open and the RoundReel profile is not configured yet”**: close OBS completely and reopen RoundReel once. OBS must be closed so RoundReel can write its profile/scene and enable WebSocket.
 - **OBS not found**: install it from [obsproject.com](https://obsproject.com); if installed in a custom path, set `[obs] exe = "..."` in `config.toml`.
-- **No game data / not recording**: restart CS2 after the first RoundReel run (CS2 reads the GSI config at startup). Check that `gamestate_integration_roundreel.cfg` exists in `...\Counter-Strike Global Offensive\game\csgo\cfg\`.
+- **No game data / not recording**: restart CS2 after the first RoundReel run (CS2 reads the GSI config at startup). Check that `gamestate_integration_roundreel.cfg` exists in `...\Counter-Strike Global Offensive\game\csgo\cfg\`. RoundReel searches Steam libraries (registry, `libraryfolders.vdf`, `appmanifest_730.acf`, fixed drives and the running `cs2.exe` path); if your CS2 is somewhere else, set `[capture] cs2_dir = "..."` in `config.toml`.
+- **Clips come out black**: OBS Game Capture failed to capture the game (common with fullscreen-exclusive, elevated CS2 or some GPU/driver combos). Open **Settings (⚙️) → Video capture** and choose **Window Capture** or **Display Capture**, close OBS and reopen RoundReel. RoundReel also detects a completely black recording and automatically switches to Display Capture for the next match.
+- **OBS keeps closing/restarting after each round**: fixed in v0.3.0 — CS2 sometimes sends GSI payloads without player stats and RoundReel was ending the session. Now the session stays alive; update via the update chip/release page if you use an older version.
 - **Microphone not captured**: open Settings (⚙️) → **Microphone for clips** → choose your device → Save. If OBS is open, close OBS and reopen RoundReel to apply it. Also check the headset's physical mute button and Windows input level.
 - **Could not write the GSI config**: if Steam is under `Program Files`, run RoundReel as administrator once or copy the `.cfg` manually (the log shows the exact path).
 - **Clip won't play**: if CS2 is running, RoundReel pauses rendering so it doesn't hurt your FPS; close CS2 or wait for the match to end.

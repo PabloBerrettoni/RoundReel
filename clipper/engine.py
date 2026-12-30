@@ -74,8 +74,12 @@ class Engine:
 
         self._next_start_after = 0.0
         self._last_housekeeping = 0.0
+        self._last_gsi_retry = 0.0
         self._gsi_warned = False
         self.gsi_error: str | None = None
+        self.gsi_install_pending = False
+        self._capture_fallback_pending = False
+        self.capture_notice: str | None = None
         self.sessions_dir = ensure_dir(Path(cfg.data_dir) / "sessions")
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
@@ -144,6 +148,7 @@ class Engine:
             "obs_state": self.obs_state,
             "obs_error": self.obs_error,
             "gsi_error": self.gsi_error,
+            "capture_notice": self.capture_notice,
             "eligible": eligible,
             "recording_active": bool(rec and rec.get("recording") and rec.get("state") == "recording"),
             "always_record": bool(cap.get("always_record", False)),
@@ -180,6 +185,17 @@ class Engine:
         cap = self.cfg.section("capture")
         always = bool(cap.get("always_record", False))
         self.cs2_running = is_process_running(str(cap.get("game_exe", "cs2.exe")))
+        if self.gsi_install_pending and self.cs2_running and (now - self._last_gsi_retry) > 30.0:
+            self._last_gsi_retry = now
+            try:
+                from .installer import install_gsi_cfg
+                ok, msg = install_gsi_cfg(self.cfg)
+                if ok:
+                    self.gsi_install_pending = False
+                    self.gsi_error = None
+                    log.info("GSI config installed/refreshed while CS2 was running: %s", msg)
+            except Exception as e:
+                log.debug("Runtime GSI install failed: %s", e)
         with self.lock:
             live = dict(self.live or {})
             last = self.last_gsi_at
@@ -381,7 +397,26 @@ class Engine:
         if sess.get("status") in ("error", "discarded") or reason == "obs_disconnected" or (dur and dur < 3.0):
             self._next_start_after = max(self._next_start_after, now + 15.0)
 
+        if reason == "obs_disconnected":
+            mode = obs_config.normalize_capture_mode(self.cfg.get("obs.capture_mode", "game"))
+            if mode != "display":
+                self.cfg.set_override("obs.capture_mode", "display")
+                self._capture_fallback_pending = True
+                self.capture_notice = t("status.capture_fallback_crash")
+                log.warning("OBS disconnected/crashed during recording: switching capture mode to display")
+
         self._cleanup_obs_after_session()
+
+        if self._capture_fallback_pending:
+            self._capture_fallback_pending = False
+            try:
+                exists, changed, mode = obs_config.sync_capture_to_scene(self.cfg)
+                if not exists:
+                    obs_config.install_obs_config(self.cfg)
+                log.warning("Capture fallback applied to OBS scene: mode=%s exists=%s changed=%s",
+                            mode, exists, changed)
+            except Exception:
+                log.exception("Could not apply capture fallback to OBS scene")
 
         if (self.worker is not None and sess.get("status") == "recorded"
                 and sess.get("recording")):
@@ -396,6 +431,7 @@ class Engine:
             "winner": sess.get("winner"), "player_won": sess.get("player_won"),
             "status": sess.get("status"), "reason": sess.get("reason"),
             "obs_error": sess.get("obs_error"),
+            "video_black": bool(sess.get("video_black")),
             "clip_count": len(sess.get("clip_ids") or []),
             "recording": sess.get("recording"),
         }
@@ -672,6 +708,25 @@ class Engine:
             sess["status"] = "recorded"
             if error:
                 sess["obs_warning"] = error
+            # Detect a completely black recording (OBS Game Capture failed on this PC) and
+            # automatically fall back to Display Capture for the next session.
+            try:
+                dur = float(prob.get("duration") or 0.0)
+                if dur >= 1.5 and media.is_black_video(self.cfg, abs_path, dur):
+                    sess["video_black"] = True
+                    sess["status"] = "error"
+                    sess["obs_error"] = t("engine.black_video")
+                    mode = obs_config.normalize_capture_mode(self.cfg.get("obs.capture_mode", "game"))
+                    if mode != "display":
+                        self.cfg.set_override("obs.capture_mode", "display")
+                        self._capture_fallback_pending = True
+                        self.capture_notice = t("status.capture_fallback")
+                    else:
+                        self.capture_notice = t("status.capture_black")
+                    log.warning("Black video detected in %s (capture mode=%s, switched=%s)",
+                                abs_path.name, mode, self._capture_fallback_pending)
+            except Exception as e:
+                log.debug("black-video check failed: %s", e)
         else:
             sess["status"] = "error"
             sess["obs_error"] = error or t("engine.recording_failed")

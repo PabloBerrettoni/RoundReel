@@ -38,6 +38,7 @@
     pollTimer: null,
     stale: false,
     pollFailures: 0,
+    lastCaptureNotice: "",
   };
 
   // ------------------------------------------------------------------ //
@@ -189,6 +190,11 @@
     updatePublishingState(st);
     detectResultToasts(st);
     updatePlayerFromState();
+    const capNotice = (st.engine && st.engine.capture_notice) || "";
+    if (capNotice && capNotice !== S.lastCaptureNotice) {
+      S.lastCaptureNotice = capNotice;
+      toast(capNotice, 9000);
+    }
     S.initialized = true;
   }
 
@@ -793,6 +799,8 @@
     if (S.state && S.state.quota) S.quota = S.state.quota;
     const langSel = $("#setLang");
     if (langSel) langSel.value = (S.state && S.state.language) || LANG || "en";
+    const capSel = $("#setCapture");
+    if (capSel) capSel.value = (S.state && S.state.capture_mode) || "game";
     const input = $("#setLimit");
     const max = quotaMax();
     input.value = Number.isInteger(max) ? String(max) : String(Math.round(max * 100) / 100);
@@ -816,17 +824,20 @@
     const micId = (micSel && micSel.value) ? micSel.value : "default";
     const langSel = $("#setLang");
     const lang = (langSel && langSel.value) ? langSel.value : (LANG || "en");
+    const capSel = $("#setCapture");
+    const captureMode = (capSel && capSel.value) ? capSel.value : "game";
     btn.classList.add("busy");
     try {
       const res = await api("/api/settings", {
         method: "POST",
-        body: { max_total_gb: v, mic_device_id: micId, language: lang },
+        body: { max_total_gb: v, mic_device_id: micId, language: lang, capture_mode: captureMode },
       });
       if (res.quota) { S.quota = res.quota; updateQuotaUI(); }
       closeSettings();
       if (res.language_changed) { location.reload(); return; }
       S.sig = "";
       const parts = [];
+      if (res.capture_needs_obs_restart) parts.push(t("settings.toast_capture_obs"));
       if (res.mic_needs_obs_restart) parts.push(t("settings.toast_mic_obs"));
       else if (res.mic_applied) parts.push(t("settings.toast_mic_applied", { name: res.mic_name || micId }));
       if (v === 0) parts.push(t("settings.toast_limit_off"));

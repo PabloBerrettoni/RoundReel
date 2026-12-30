@@ -362,5 +362,18 @@
   "youtube.upload_failed": "Falha no envio para o YouTube: {reason}",
   "api.youtube_start_required": "Digite o Google OAuth Client ID e o Client Secret",
   "api.youtube_redirect_required": "Cole primeiro a URL de redirecionamento",
-  "api.youtube_no_pending": "N?o h? um login do YouTube em andamento. Inicie a conex?o de novo."
+  "api.youtube_no_pending": "N?o h? um login do YouTube em andamento. Inicie a conex?o de novo.",
+  "settings.capture_label": "Captura de v?deo",
+  "settings.capture_game": "Game Capture (recomendado)",
+  "settings.capture_window": "Captura de janela (compat?vel)",
+  "settings.capture_display": "Captura de tela (se os clipes sa?rem pretos)",
+  "settings.capture_hint": "Se os clipes sa?rem pretos ou o OBS fechar, escolha Captura de janela ou Captura de tela, feche o OBS e reabra o RoundReel para aplicar.",
+  "settings.toast_capture_obs": "Captura de v?deo alterada ? feche o OBS e reabra o RoundReel para aplicar",
+  "setup.capture_changed": "Voc? mudou a captura de v?deo: feche o OBS e reabra o RoundReel para aplicar.",
+  "setup.capture_applied": "Modo de captura do OBS: {mode}",
+  "api.invalid_capture": "Modo de captura inv?lido",
+  "engine.black_video": "A grava??o saiu completamente preta; nenhum clipe foi criado dessa partida.",
+  "status.capture_fallback": "Grava??o preta detectada: mudei a captura de v?deo para Captura de tela na pr?xima partida.",
+  "status.capture_black": "Grava??o preta detectada mesmo com Captura de tela. Verifique a captura do OBS/monitor.",
+  "status.capture_fallback_crash": "O OBS fechou/perdeu conex?o gravando: mudei a captura de v?deo para Captura de tela na pr?xima partida."
 }

@@ -163,6 +163,8 @@ def _own_player_block(payload: dict, provider: dict, player: dict) -> dict | Non
                     and str(v.get("steamid") or k) == prov_id):
                 return v
     pid = str(player.get("steamid") or "")
+    if not isinstance(player.get("match_stats"), dict):
+        return None
     if not prov_id or not pid or pid == prov_id:
         return player
     return None
@@ -279,13 +281,17 @@ class GsiTracker:
 
         provider = payload.get("provider") or {}
         map_obj = payload.get("map")
-        player = payload.get("player")
+        player = payload.get("player") if isinstance(payload.get("player"), dict) else {}
         rnd = payload.get("round") or {}
         bomb = payload.get("bomb") or {}
 
-        has_game = (isinstance(map_obj, dict) and isinstance(player, dict)
-                    and isinstance(player.get("match_stats"), dict))
-        if not has_game:
+        # CS2 occasionally sends a payload during a match without the `player` block (or
+        # without `player.match_stats`), e.g. while dead/spectating or at a round transition.
+        # That is NOT leaving the match: keep the session alive and preserve the last stats
+        # until the next full payload arrives. Only a payload with no map data means menu/exit.
+        has_map = (isinstance(map_obj, dict)
+                   and bool(map_obj.get("name") or map_obj.get("mode") or map_obj.get("phase")))
+        if not has_map:
             if self.in_match:
                 events.append({"t": now, "type": "disconnected"})
             self._clear_match()

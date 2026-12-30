@@ -362,5 +362,18 @@
   "youtube.upload_failed": "Fall? la subida a YouTube: {reason}",
   "api.youtube_start_required": "Ingres? tu Google OAuth Client ID y Client Secret",
   "api.youtube_redirect_required": "Peg? primero la URL de redirecci?n",
-  "api.youtube_no_pending": "No hay una conexi?n de YouTube en curso. Inici? la conexi?n de nuevo."
+  "api.youtube_no_pending": "No hay una conexi?n de YouTube en curso. Inici? la conexi?n de nuevo.",
+  "settings.capture_label": "Captura de video",
+  "settings.capture_game": "Game Capture (recomendado)",
+  "settings.capture_window": "Captura de ventana (compatible)",
+  "settings.capture_display": "Captura de pantalla (si los clips salen negros)",
+  "settings.capture_hint": "Si los clips salen negros o OBS se cierra, eleg? Captura de ventana o Captura de pantalla, cerr? OBS y reabr? RoundReel para aplicarlo.",
+  "settings.toast_capture_obs": "Captura de video cambiada ? cerr? OBS y reabr? RoundReel para aplicarla",
+  "setup.capture_changed": "Cambiaste la captura de video: cerr? OBS y reabr? RoundReel para aplicarla.",
+  "setup.capture_applied": "Modo de captura de OBS: {mode}",
+  "api.invalid_capture": "Modo de captura inv?lido",
+  "engine.black_video": "La grabaci?n sali? completamente negra; no se crearon clips de esa partida.",
+  "status.capture_fallback": "La grabaci?n sali? negra: cambi? la captura de video a Captura de pantalla para la pr?xima partida.",
+  "status.capture_black": "La grabaci?n sali? negra incluso con Captura de pantalla. Revis? la captura de OBS/monitor.",
+  "status.capture_fallback_crash": "OBS se cerr?/perdi? conexi?n grabando: cambi? la captura de video a Captura de pantalla para la pr?xima partida."
 }

@@ -252,6 +252,15 @@ class MediaTests(unittest.TestCase):
         self.assertGreater(corr(b, r), 0.9)
         self.assertLess(corr(a, b), 0.3)
 
+    def test_black_video_detection(self):
+        ff = media.ffmpeg_path(self.cfg)
+        black = self.dir / "black.mp4"
+        subprocess.run([ff, "-y", "-v", "error", "-f", "lavfi",
+                        "-i", "color=c=black:s=640x360:r=60:d=2", "-c:v", "libx264",
+                        "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(black)], check=True)
+        self.assertTrue(media.is_black_video(self.cfg, black, 2.0))
+        self.assertFalse(media.is_black_video(self.cfg, self.rec, 4.0))
+
     def test_thumbnail(self):
         out = self.dir / "thumb.jpg"
         self.assertTrue(media.make_thumbnail(self.cfg, self.rec, 1.5, out))

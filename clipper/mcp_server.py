@@ -137,6 +137,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
                 "language": {"type": "string", "enum": ["en", "es", "pt"]},
                 "mic_device_id": {"type": "string"},
                 "max_total_gb": {"type": "number", "minimum": 0, "maximum": 100000},
+                "capture_mode": {"type": "string", "enum": ["game", "window", "display"]},
             },
             "additionalProperties": False,
         },
@@ -420,6 +421,7 @@ def _settings_payload(ctx) -> dict:
         "mic_device_id": sel,
         "mic_name": obs_config.mic_device_name(sel),
         "mics": obs_config.list_capture_devices(),
+        "capture_mode": obs_config.normalize_capture_mode(cfg.get("obs.capture_mode", "game")),
         "max_total_gb": float(cfg.get("clips.max_total_gb", 0) or 0),
         "media_dir": str(cfg.media_dir),
         "clips_dir": str(cfg.clips_dir),
@@ -463,6 +465,25 @@ def _tool_update_settings(ctx, args: dict) -> Any:
             ctx.worker.enqueue({"type": "quota"})
         changed["max_total_gb"] = v
     mic_flags: dict[str, Any] = {}
+    if "capture_mode" in args:
+        cap = obs_config.normalize_capture_mode(args.get("capture_mode"))
+        if str(args.get("capture_mode") or "").strip().lower() not in obs_config.CAPTURE_MODES:
+            raise ToolError(t("api.invalid_capture"))
+        cfg.set_override("obs.capture_mode", cap)
+        changed["capture_mode"] = cap
+        if is_process_running("obs64.exe"):
+            mic_flags["capture_needs_obs_restart"] = True
+        else:
+            try:
+                exists, cap_changed, _m = obs_config.sync_capture_to_scene(cfg)
+                if not exists:
+                    obs_config.install_obs_config(cfg)
+                    exists = True
+                mic_flags["capture_applied"] = bool(exists)
+                mic_flags["capture_changed"] = bool(cap_changed)
+            except Exception as e:
+                mic_flags["capture_applied"] = False
+                mic_flags["capture_error"] = str(e)
     if "mic_device_id" in args:
         mic = str(args.get("mic_device_id") or "").strip()
         if mic != obs_config.MIC_DEFAULT and not obs_config._MIC_ENDPOINT_RE.match(mic):

@@ -362,5 +362,18 @@
   "youtube.upload_failed": "YouTube upload failed: {reason}",
   "api.youtube_start_required": "Enter your Google OAuth Client ID and Client Secret",
   "api.youtube_redirect_required": "Paste the redirect URL first",
-  "api.youtube_no_pending": "No YouTube login in progress. Start the connection again."
+  "api.youtube_no_pending": "No YouTube login in progress. Start the connection again.",
+  "settings.capture_label": "Video capture",
+  "settings.capture_game": "Game Capture (recommended)",
+  "settings.capture_window": "Window Capture (compatible)",
+  "settings.capture_display": "Display Capture (if clips are black)",
+  "settings.capture_hint": "If clips come out black or OBS crashes, choose Window Capture or Display Capture, close OBS and reopen RoundReel to apply it.",
+  "settings.toast_capture_obs": "Video capture changed ? close OBS and reopen RoundReel to apply it",
+  "setup.capture_changed": "Video capture changed: close OBS and reopen RoundReel to apply it.",
+  "setup.capture_applied": "OBS capture mode: {mode}",
+  "api.invalid_capture": "Invalid capture mode",
+  "engine.black_video": "Recording was completely black; no clips were created from it.",
+  "status.capture_fallback": "Black recording detected: switched video capture to Display Capture for the next match.",
+  "status.capture_black": "Black recording detected even with Display Capture. Check your monitor/OBS capture settings.",
+  "status.capture_fallback_crash": "OBS crashed/lost connection while recording: switched video capture to Display Capture for the next match."
 }

@@ -25,53 +25,235 @@ LEGACY_GSI_FILENAMES = ("gamestate_integration_cs2clipper.cfg",)
 # --------------------------------------------------------------------------- #
 # CS2 location
 # --------------------------------------------------------------------------- #
-def _steam_libraries() -> list[Path]:
-    libs: list[Path] = []
-    steam_paths = []
+def _clean_path(raw) -> Path | None:
+    s = str(raw or "").strip().strip('"')
+    if not s:
+        return None
+    try:
+        return Path(os.path.expandvars(s))
+    except Exception:
+        return None
+
+
+def _registry_steam_roots() -> list[Path]:
+    roots: list[Path] = []
     try:
         import winreg
-        for hive, key in ((winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
-                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam")):
+        entries = [
+            (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam"),
+        ]
+        for hive, key in entries:
             try:
                 with winreg.OpenKey(hive, key) as k:
-                    val = winreg.QueryValueEx(k, "SteamPath")[0]
-                    if val:
-                        steam_paths.append(Path(val))
+                    for name in ("SteamPath", "InstallPath", "SteamExe"):
+                        try:
+                            val = winreg.QueryValueEx(k, name)[0]
+                        except OSError:
+                            continue
+                        p = _clean_path(val)
+                        if p is None:
+                            continue
+                        if name == "SteamExe" or p.suffix.lower() == ".exe":
+                            p = p.parent
+                        roots.append(p)
             except OSError:
-                pass
+                continue
     except Exception:
         pass
-    for sp in steam_paths:
-        libs.append(sp)
-        vdf = sp / "steamapps" / "libraryfolders.vdf"
+    return roots
+
+
+def _drive_steam_roots() -> list[Path]:
+    """Check common Steam folders on fixed drives (for installs missing from the registry)."""
+    import string
+    roots: list[Path] = []
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        k32.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
+        k32.GetDriveTypeW.restype = ctypes.c_uint
+    except Exception:
+        k32 = None
+    for letter in string.ascii_uppercase:
+        drive = f"{letter}:\\"
         try:
-            text = vdf.read_text(encoding="utf-8", errors="ignore")
-            for m in re.finditer(r'"path"\s+"([^"]+)"', text):
-                libs.append(Path(m.group(1).replace("\\\\", "\\")))
-        except OSError:
+            if k32 is not None and k32.GetDriveTypeW(drive) != 3:  # DRIVE_FIXED
+                continue
+        except Exception:
             pass
-    for extra in (Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")):
-        if extra not in libs:
-            libs.append(extra)
+        for sub in ("Steam", "SteamLibrary", "Games\\Steam", "Games\\SteamLibrary",
+                    "Program Files (x86)\\Steam", "Program Files\\Steam"):
+            p = Path(drive) / sub
+            try:
+                if (p / "steamapps").is_dir():
+                    roots.append(p)
+            except OSError:
+                continue
+    return roots
+
+
+def _parse_library_folders(vdf: Path) -> list[Path]:
+    out: list[Path] = []
+    try:
+        text = vdf.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return out
+    for m in re.finditer(r'"path"\s+"((?:[^"\\]|\\.)*)"', text, flags=re.IGNORECASE):
+        p = _clean_path(m.group(1).replace("\\\\", "\\"))
+        if p is not None:
+            out.append(p)
+    return out
+
+
+def _steam_libraries() -> list[Path]:
+    roots: list[Path] = []
+    seen: set[str] = set()
+
+    def add(seq: list[Path], p: Path) -> None:
+        try:
+            key = str(p).lower()
+            if key in seen:
+                return
+            seen.add(key)
+            seq.append(p)
+        except Exception:
+            pass
+
+    for p in _registry_steam_roots():
+        add(roots, p)
+    for env_key in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(env_key)
+        if base:
+            cands = [Path(base) / "Steam"]
+            if env_key == "LOCALAPPDATA":
+                cands.append(Path(base) / "Programs" / "Steam")
+            for p in cands:
+                try:
+                    if (p / "steamapps").is_dir():
+                        add(roots, p)
+                except OSError:
+                    pass
+    for p in _drive_steam_roots():
+        add(roots, p)
+
+    libs: list[Path] = []
+    lib_seen: set[str] = set()
+
+    def add_lib(p: Path) -> None:
+        try:
+            key = str(p).lower()
+            if key not in lib_seen:
+                lib_seen.add(key)
+                libs.append(p)
+        except Exception:
+            pass
+
+    for root in roots:
+        add_lib(root)
+        for p in _parse_library_folders(root / "steamapps" / "libraryfolders.vdf"):
+            add_lib(p)
+    # also parse libraryfolders.vdf inside discovered library folders (some setups)
+    for lib in list(libs):
+        for p in _parse_library_folders(lib / "steamapps" / "libraryfolders.vdf"):
+            add_lib(p)
     return libs
+
+
+def _cs2_candidates_from_library(lib: Path) -> list[Path]:
+    common = lib / "steamapps" / "common"
+    installdirs: list[str] = []
+    manifest = lib / "steamapps" / "appmanifest_730.acf"
+    try:
+        text = manifest.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r'"installdir"\s+"((?:[^"\\]|\\.)*)"', text, flags=re.IGNORECASE)
+        if m:
+            installdirs.append(m.group(1).replace("\\\\", "\\"))
+    except OSError:
+        pass
+    installdirs.append("Counter-Strike Global Offensive")
+    out: list[Path] = []
+    seen: set[str] = set()
+    for name in installdirs:
+        base = common / name
+        for cand in (base / "game" / "csgo", base / "game", base):
+            key = str(cand).lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(cand)
+    return out
+
+
+def _process_image_path(pid: int) -> Path | None:
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                                   wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        k32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(len(buf))
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return Path(buf.value)
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        return None
+    return None
+
+
+def _find_cs2_from_running() -> Path | None:
+    try:
+        from .util import list_processes
+        pids = list_processes(["cs2.exe"]).get("cs2.exe", [])
+    except Exception:
+        return None
+    for pid in pids:
+        p = _process_image_path(pid)
+        if p is None:
+            continue
+        ancestors = [p.parent, *list(p.parents)[:8]]
+        for anc in ancestors:
+            for cand in (anc / "game" / "csgo", anc / "csgo", anc):
+                try:
+                    if (cand / "cfg").is_dir():
+                        return cand
+                except OSError:
+                    continue
+    return None
 
 
 def find_cs2_csgo_dir(cfg: Config) -> Path | None:
     cands: list[Path] = []
     custom = str(cfg.get("capture.cs2_dir", "") or "").strip()
     if custom:
-        c = Path(custom)
-        cands += [c, c / "game" / "csgo"]
+        c = Path(os.path.expandvars(os.path.expanduser(custom.strip('"'))))
+        cands += [c, c / "game" / "csgo", c / "csgo"]
     for lib in _steam_libraries():
-        base = lib / "steamapps" / "common" / "Counter-Strike Global Offensive"
-        cands += [base / "game" / "csgo", base]
+        cands += _cs2_candidates_from_library(lib)
+        cands.append(lib / "steamapps" / "common" / "Counter-Strike Global Offensive" / "game" / "csgo")
+    seen: set[str] = set()
     for c in cands:
         try:
+            key = str(c).lower()
+            if key in seen:
+                continue
+            seen.add(key)
             if (c / "cfg").is_dir():
                 return c
         except OSError:
             continue
-    return None
+    # Last resort: if CS2 is running, its own executable path reveals the install folder.
+    return _find_cs2_from_running()
 
 
 def gsi_cfg_text(host: str = "127.0.0.1", port: int = 32123, token: str = "") -> str:
@@ -252,6 +434,7 @@ def auto_prepare(cfg: Config) -> dict:
         ws = obs_config.read_obs_ws_config()
         ws_ok = bool(ws.get("server_enabled"))
         want_mic = obs_config.resolve_mic_device_id(cfg)
+        want_capture = obs_config.normalize_capture_mode(cfg.get("obs.capture_mode", "game"))
 
         def _scene_mic_id() -> str | None:
             try:
@@ -265,9 +448,14 @@ def auto_prepare(cfg: Config) -> dict:
 
         if is_process_running("obs64.exe"):
             mic_stale = scene_json.exists() and _scene_mic_id() != want_mic
-            if prof_ini.exists() and scene_json.exists() and ws_ok and not mic_stale:
+            scene_capture = obs_config.scene_capture_mode(cfg) if scene_json.exists() else None
+            capture_stale = scene_json.exists() and scene_capture != want_capture
+            if prof_ini.exists() and scene_json.exists() and ws_ok and not mic_stale and not capture_stale:
                 result["obs_ok"] = True
                 result["messages"].append(t("setup.obs_profile_ready", profile=profile))
+            elif capture_stale and prof_ini.exists() and scene_json.exists() and ws_ok:
+                result["obs_warning"] = t("setup.capture_changed")
+                result["warnings"].append(result["obs_warning"])
             elif mic_stale and prof_ini.exists() and scene_json.exists() and ws_ok:
                 result["obs_warning"] = t("setup.obs_mic_changed")
                 result["warnings"].append(result["obs_warning"])
@@ -302,6 +490,12 @@ def auto_prepare(cfg: Config) -> dict:
                     msg = t("setup.obs_mic_applied", name=obs_config.mic_device_name(mic_id))
                     result["messages"].append(msg)
                     log.info("auto-setup mic: %s (%s)", mic_id, msg)
+                # Apply the chosen video capture mode (game/window/display) to the scene.
+                _scene_exists, cap_changed, cap_mode = obs_config.sync_capture_to_scene(cfg)
+                if cap_changed:
+                    msg = t("setup.capture_applied", mode=cap_mode)
+                    result["messages"].append(msg)
+                    log.info("auto-setup capture: %s", msg)
                 result["obs_ok"] = True
                 log.info("auto-setup OBS: %s", "; ".join(msgs))
             except Exception as e:

@@ -246,6 +246,29 @@ class TrackerTests(unittest.TestCase):
         self.assertFalse(self.tr.clippable)
         self.assertNotIn("match_start", self.types(ev))
 
+    def test_partial_payload_without_player_does_not_end_match(self):
+        # Regression: CS2 can emit payloads without player.match_stats around round
+        # transitions/death. This used to clear the match -> left_match -> stop/restart OBS.
+        self.feed(phase="live", round_num=2, round_phase="live", kills=1, deaths=0, round_kills=0)
+        self.assertTrue(self.tr.in_match)
+        partial = payload(phase="live", round_num=2, round_phase="live")
+        partial.pop("player", None)
+        self.t += 0.2
+        ev = self.tr.feed(partial, self.t)
+        self.assertNotIn("disconnected", self.types(ev))
+        self.assertTrue(self.tr.in_match)
+        # player present but match_stats missing is also still the same match
+        partial2 = payload(phase="live", round_num=2, round_phase="live")
+        partial2["player"].pop("match_stats", None)
+        self.t += 0.2
+        ev = self.tr.feed(partial2, self.t)
+        self.assertNotIn("disconnected", self.types(ev))
+        self.assertTrue(self.tr.in_match)
+        # next full payload still detects the kill since baselines were preserved
+        ev = self.feed(phase="live", round_num=2, round_phase="live", kills=2, round_kills=1)
+        ks = [e for e in ev if e["type"] == "kill"]
+        self.assertEqual(len(ks), 1)
+
     def test_menu_disconnect(self):
         self.feed(phase="live", round_num=1, round_phase="live", kills=0)
         self.t += 0.2

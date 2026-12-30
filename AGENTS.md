@@ -84,7 +84,7 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | `GET /api/mics` | Input devices (`devices[]` IDs/names, `selected`, `obs_running`). |
 | `GET /api/integrations` | Non-secret view of AI/TikTok/Instagram/YouTube config and platform status. **Never returns keys/secrets**, only booleans such as `has_key`, `has_secret`, `has_token`. |
 | `GET /api/update` | Checks latest GitHub release (cached in memory ~6 h, only on request): `{current, latest, update_available, html_url, download_url}`. |
-| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, language: "en"\|"es"\|"pt"}`. Mic changes apply immediately if OBS is closed; otherwise response `mic_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
+| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, capture_mode: "game"\|"window"\|"display", language: "en"\|"es"\|"pt"}`. Mic/capture changes apply immediately if OBS is closed; otherwise response flags `mic_needs_obs_restart` / `capture_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
 | `POST /api/open_folder` | `{folder: "clips"\|"media"\|"sessions"\|"data"}` (default `clips`). Opens that folder in Windows Explorer. |
 | `POST /mcp` | Local MCP server (Streamable HTTP, stateless). See the MCP section below. |
 | `POST /api/integrations/ai` | `{api_base, model, api_key?, clear_key?}`. `api_base` empty or http(s); blank `api_key` keeps the stored key. Leave all empty to use the built-in local title generator. |
@@ -187,6 +187,9 @@ python -m clipper auth tiktok|instagram ... # CLI alternatives for credentials
 ## Known limits / gotchas
 
 - Rendering is **blocked while CS2 is running** (to protect FPS); error tells the user to close CS2.
+- CS2 detection: if the Steam library isn't auto-discovered set `[capture] cs2_dir` in `config.toml` to the `game/csgo` folder (or its parent). The GSI config is also retried when `cs2.exe` is seen running.
+- Black clips / OBS crashes during capture: switch `capture_mode` (`POST /api/settings` or Settings → Video capture) to `"window"` or `"display"`. Black recordings are detected automatically and `capture_mode` falls back to `"display"` for the next session.
+- `engine.capture_notice` in `/api/state` may contain a one-time user-facing warning (e.g. black video fallback).
 - A clip needs its original recording file in `Videos\RoundReel\sessions` (or configured `media_dir`); retention deletes old recordings.
 - TikTok public direct posting fails with `unaudited_client_can_only_post_to_private_accounts` until the app passes TikTok audit; use inbox mode or TikTok Studio PC.
 - YouTube Shorts: use vertical 9:16 clips; uploads cost ~1600 of the default 10,000 daily YouTube Data API quota units (~6/day); unverified Google Cloud projects may be forced private by YouTube until audited/verified.

@@ -198,6 +198,7 @@ class Dashboard:
             "app": APP_NAME,
             "version": __version__,
             "language": get_language(),
+            "capture_mode": obs_config.normalize_capture_mode(self.cfg.get("obs.capture_mode", "game")),
             "now": time.time(),
             "engine": self.engine.get_status(),
             "platforms": self.platform_cache.get(force=force_platforms),
@@ -498,6 +499,27 @@ class ApiHandler(BaseHTTPRequestHandler):
                             log.warning("Could not apply microphone: %s", e)
                             resp["mic_applied"] = False
                             resp["mic_error"] = str(e)
+                if "capture_mode" in body:
+                    cap = str(body.get("capture_mode") or "").strip().lower()
+                    if cap not in obs_config.CAPTURE_MODES:
+                        return self._error(400, t("api.invalid_capture"))
+                    self.ctx.cfg.set_override("obs.capture_mode", cap)
+                    resp["capture_mode"] = cap
+                    if is_process_running("obs64.exe"):
+                        resp["capture_needs_obs_restart"] = True
+                        resp["capture_applied"] = False
+                    else:
+                        try:
+                            exists, changed, _mode = obs_config.sync_capture_to_scene(self.ctx.cfg)
+                            if not exists:
+                                obs_config.install_obs_config(self.ctx.cfg)
+                                exists = True
+                            resp["capture_applied"] = bool(exists)
+                            resp["capture_changed"] = bool(changed)
+                        except Exception as e:
+                            log.warning("Could not apply capture mode: %s", e)
+                            resp["capture_applied"] = False
+                            resp["capture_error"] = str(e)
                 if "language" in body:
                     old_lang = get_language()
                     lang = normalize_lang(body.get("language"))

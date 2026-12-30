@@ -213,6 +213,15 @@
           </select>
           <div class="quota-hint" id="setMicHint" data-i18n="settings.mic_hint">Used for your voice in clips (Game + Microphone). Applied on the next recording.</div>
         </div>
+        <div class="mic-block">
+          <span class="pub-label" data-i18n="settings.capture_label">Video capture</span>
+          <select id="setCapture" class="mic-select" aria-label="Video capture">
+            <option value="game" data-i18n="settings.capture_game">Game Capture (recommended)</option>
+            <option value="window" data-i18n="settings.capture_window">Window Capture (compatible)</option>
+            <option value="display" data-i18n="settings.capture_display">Display Capture (if clips are black)</option>
+          </select>
+          <div class="quota-hint" data-i18n="settings.capture_hint">If clips come out black or OBS crashes, choose Window Capture or Display Capture, close OBS and reopen RoundReel.</div>
+        </div>
         <div class="quota-head">
           <span class="pub-label" data-i18n="settings.quota_usage_label">Current clip folder usage</span>
           <span class="quota-usage" id="quotaUsage">—</span>

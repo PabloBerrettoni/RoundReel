@@ -322,18 +322,112 @@ def _mic_filters() -> list:
     ]
 
 
+CAPTURE_MODES = ("game", "window", "display")
+
+
+def normalize_capture_mode(value) -> str:
+    v = str(value or "game").strip().lower()
+    return v if v in CAPTURE_MODES else "game"
+
+
+def primary_monitor_id() -> str:
+    """Device name of the primary display (e.g. \\\\.\\DISPLAY1) for OBS Display Capture."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class DISPLAY_DEVICEW(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("DeviceName", wintypes.WCHAR * 32),
+                ("DeviceString", wintypes.WCHAR * 128),
+                ("StateFlags", wintypes.DWORD),
+                ("DeviceID", wintypes.WCHAR * 128),
+                ("DeviceKey", wintypes.WCHAR * 128),
+            ]
+
+        user32 = ctypes.windll.user32
+        user32.EnumDisplayDevicesW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD,
+                                              ctypes.POINTER(DISPLAY_DEVICEW), wintypes.DWORD]
+        user32.EnumDisplayDevicesW.restype = wintypes.BOOL
+        first = ""
+        for i in range(16):
+            dd = DISPLAY_DEVICEW()
+            dd.cb = ctypes.sizeof(DISPLAY_DEVICEW)
+            if not user32.EnumDisplayDevicesW(None, i, ctypes.byref(dd), 0):
+                break
+            if not (int(dd.StateFlags) & 0x1):  # DISPLAY_DEVICE_ACTIVE
+                continue
+            name = str(dd.DeviceName or "")
+            if not name:
+                continue
+            if int(dd.StateFlags) & 0x4:  # DISPLAY_DEVICE_PRIMARY_DEVICE
+                return name
+            if not first:
+                first = name
+        return first or "\\\\.\\DISPLAY1"
+    except Exception:
+        return "\\\\.\\DISPLAY1"
+
+
+def video_source_spec(capture_mode: str = "game",
+                      game_window: str = "Counter-Strike 2:SDL_app:cs2.exe") -> dict:
+    """OBS source descriptor for the selected video capture mode."""
+    mode = normalize_capture_mode(capture_mode)
+    if mode == "display":
+        return {
+            "mode": "display",
+            "name": "Display Capture",
+            "id": "monitor_capture",
+            "settings": {
+                "monitor_id": primary_monitor_id(),
+                "method": 0,  # auto (DXGI/WGC pick)
+                "capture_cursor": False,
+                "force_sdr": False,
+            },
+        }
+    if mode == "window":
+        return {
+            "mode": "window",
+            "name": "Window Capture",
+            "id": "window_capture",
+            "settings": {
+                "window": game_window,
+                "priority": 2,
+                "method": 0,  # auto (WGC when available)
+                "client_area": True,
+                "compatibility": False,
+                "capture_audio": False,
+            },
+        }
+    return {
+        "mode": "game",
+        "name": "Game Capture",
+        "id": "game_capture",
+        "settings": {
+            "window": game_window,
+            "capture_mode": "window",
+            "priority": 2,
+            "anti_cheat_hook": True,
+            "sli_compatibility": False,
+            "capture_cursor": False,
+        },
+    }
+
+
 def build_scene_collection(name: str, *, game_window: str = "Counter-Strike 2:SDL_app:cs2.exe",
-                           mic_device_id: str = "default", canvas: tuple[int, int] = (1920, 1080)) -> dict:
+                           mic_device_id: str = "default", canvas: tuple[int, int] = (1920, 1080),
+                           capture_mode: str = "game") -> dict:
     """Application audio capture is matched by executable (priority 2 = WINDOW_PRIORITY_EXE)."""
     cx, cy = canvas
     sources: list[dict] = []
-    # 1) Video: Game Capture of cs2.exe, stretched onto the canvas (handles 4:3 stretched CS2 too)
+    vspec = video_source_spec(capture_mode, game_window)
+    # 1) Video capture of the game, stretched onto the canvas (handles 4:3 stretched CS2 too)
     game_capture_uuid = str(uuid.uuid4())
     game_audio_uuid = str(uuid.uuid4())
     mic_uuid = str(uuid.uuid4())
     sources.append(_base_source(
-        "Game Capture", "game_capture",
-        {"window": game_window, "capture_mode": "window", "priority": 2},
+        vspec["name"], vspec["id"], dict(vspec["settings"]),
         mixer_mask=0, uid=game_capture_uuid,
     ))
 
@@ -383,7 +477,7 @@ def build_scene_collection(name: str, *, game_window: str = "Counter-Strike 2:SD
         }
 
     scene_items = [{
-        "name": "Game Capture",
+        "name": vspec["name"],
         "source_uuid": game_capture_uuid,
         "visible": True,
         "locked": False,
@@ -641,6 +735,86 @@ def sync_mic_to_scene(cfg) -> tuple[bool, bool, str]:
     return True, changed, want
 
 
+_VIDEO_SOURCE_IDS = {"game_capture", "window_capture", "monitor_capture"}
+_VIDEO_SOURCE_NAMES = {"Game Capture", "Window Capture", "Display Capture"}
+
+
+def _scene_kind(src: dict) -> str:
+    sid = str(src.get("id") or "")
+    if sid == "monitor_capture":
+        return "display"
+    if sid == "window_capture":
+        return "window"
+    return "game"
+
+
+def scene_capture_mode(cfg) -> str | None:
+    """Read which video capture kind the current RoundReel OBS scene uses."""
+    base = obs_config_dir() / "basic"
+    collection = str(cfg.get("obs.collection", "RoundReel"))
+    scene_path = base / "scenes" / f"{collection}.json"
+    try:
+        data = json.loads(scene_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    for src in data.get("sources") or []:
+        if src.get("id") in _VIDEO_SOURCE_IDS or src.get("name") in _VIDEO_SOURCE_NAMES:
+            return _scene_kind(src)
+    return None
+
+
+def sync_capture_to_scene(cfg) -> tuple[bool, bool, str]:
+    """Apply obs.capture_mode (game/window/display) to the existing OBS scene collection.
+
+    Returns (scene_exists, changed, capture_mode). Call only while OBS is closed.
+    """
+    base = obs_config_dir() / "basic"
+    collection = str(cfg.get("obs.collection", "RoundReel"))
+    scene_path = base / "scenes" / f"{collection}.json"
+    want = normalize_capture_mode(cfg.get("obs.capture_mode", "game"))
+    spec = video_source_spec(want)
+    if not scene_path.exists():
+        return False, False, want
+    try:
+        data = json.loads(scene_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        log.warning("sync_capture_to_scene: could not read %s: %s", scene_path, e)
+        return False, False, want
+    changed = False
+    target_uuid = None
+    old_names: set[str] = set()
+    for src in data.get("sources") or []:
+        if src.get("id") in _VIDEO_SOURCE_IDS or src.get("name") in _VIDEO_SOURCE_NAMES:
+            target_uuid = src.get("uuid")
+            old_names.add(str(src.get("name") or ""))
+            if (src.get("id") != spec["id"] or src.get("versioned_id") != spec["id"]
+                    or src.get("name") != spec["name"] or src.get("settings") != spec["settings"]):
+                src["name"] = spec["name"]
+                src["id"] = spec["id"]
+                src["versioned_id"] = spec["id"]
+                src["settings"] = dict(spec["settings"])
+                changed = True
+            break
+    if target_uuid is None:
+        return True, False, want
+    # Keep the scene item's display name in sync with the source name.
+    for src in data.get("sources") or []:
+        if src.get("id") != "scene":
+            continue
+        for item in (src.get("settings") or {}).get("items") or []:
+            if item.get("source_uuid") == target_uuid or item.get("name") in old_names:
+                if item.get("name") != spec["name"]:
+                    item["name"] = spec["name"]
+                    changed = True
+    if changed:
+        try:
+            atomic_write_text(scene_path, json.dumps(data, indent=2, ensure_ascii=False))
+        except Exception as e:
+            log.warning("sync_capture_to_scene: could not write %s: %s", scene_path, e)
+            return False, False, want
+    return True, changed, want
+
+
 def install_obs_config(cfg, *, force: bool = False, cqp: int | None = None) -> list[str]:
     """Write the RoundReel OBS profile and scene collection. Returns a log of actions."""
     messages: list[str] = []
@@ -667,7 +841,8 @@ def install_obs_config(cfg, *, force: bool = False, cqp: int | None = None) -> l
     messages.append(f"Wrote OBS profile: {prof_dir} (recording encoder: {encoder})")
 
     mic_id = resolve_mic_device_id(cfg)
-    scene = build_scene_collection(collection, mic_device_id=mic_id)
+    scene = build_scene_collection(collection, mic_device_id=mic_id,
+                                   capture_mode=normalize_capture_mode(cfg.get("obs.capture_mode", "game")))
     scenes_dir = base / "scenes"
     scenes_dir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(scenes_dir / f"{collection}.json", json.dumps(scene, indent=2, ensure_ascii=False))

@@ -95,6 +95,9 @@ DEFAULTS: dict[str, Any] = {
         "collection": "RoundReel",
         # "default" = Windows default microphone; or a WASAPI endpoint id from Settings.
         "mic_device_id": "default",
+        # Video source: "game" = OBS Game Capture (default), "window" = Window Capture (no hook),
+        # "display" = Display Capture of primary monitor (most compatible if clips are black).
+        "capture_mode": "game",
         "ws_host": "127.0.0.1",
         "ws_port": 4455,
         "close_after_session": True,

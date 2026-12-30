@@ -48,6 +48,9 @@ profile = "RoundReel"
 collection = "RoundReel"
 # "default" = Windows default microphone; or a WASAPI endpoint id. You can pick it in the app (gear icon).
 mic_device_id = "default"
+# Video capture source: "game" = OBS Game Capture (default), "window" = Window Capture (no hook),
+# "display" = Display Capture of the primary monitor (use this if clips come out black).
+capture_mode = "game"
 ws_host = "127.0.0.1"
 ws_port = 4455
 close_after_session = true

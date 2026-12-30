@@ -96,6 +96,35 @@ def probe(cfg, path: str | Path) -> dict:
     }
 
 
+def sample_frame_brightness(cfg, path: str | Path, duration: float) -> float | None:
+    """Sample a few frames of a recording (32x32 grayscale) and return the max mean luma."""
+    try:
+        ff = ffmpeg_path(cfg)
+    except Exception:
+        return None
+    dur = float(duration or 0.0)
+    if dur <= 0.0:
+        return None
+    times = sorted({round(dur * 0.25, 3), round(dur * 0.5, 3), round(max(0.0, dur - 0.3), 3)})
+    vals: list[float] = []
+    for t in times:
+        try:
+            p = run_cmd([ff, "-v", "error", "-ss", f"{t:.3f}", "-i", str(path),
+                         "-frames:v", "1", "-vf", "scale=32:32,format=gray",
+                         "-f", "rawvideo", "-"], timeout=12, binary=True)
+        except Exception:
+            continue
+        if p.returncode == 0 and p.stdout:
+            vals.append(sum(p.stdout) / len(p.stdout))
+    return max(vals) if vals else None
+
+
+def is_black_video(cfg, path: str | Path, duration: float, threshold: float = 8.0) -> bool:
+    """True when every sampled frame is essentially black (OBS capture produced a black image)."""
+    b = sample_frame_brightness(cfg, path, duration)
+    return b is not None and b < float(threshold)
+
+
 # --------------------------------------------------------------------------- #
 # Filter graphs
 # --------------------------------------------------------------------------- #
