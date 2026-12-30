@@ -12,6 +12,7 @@ from . import media
 from .captions import build_caption
 from .config import media_path
 from .highlights import build_clip_defs, is_round_mode
+from .instagram_pc import open_instagram_pc
 from .i18n import t
 from .media import MediaError, RenderCancelled
 from .quota import enforce_clip_quota
@@ -441,8 +442,11 @@ class Worker(threading.Thread):
         return out_abs
 
     def _studio_job(self, job: dict) -> None:
-        """Render the chosen variant if needed, then open TikTok Studio on the PC."""
+        """Render the chosen variant if needed, then open the platform's PC upload page."""
         clip_id = job["clip_id"]
+        platform = str(job.get("platform") or "tiktok").strip().lower()
+        if platform not in ("tiktok", "instagram"):
+            return
         fmt = job.get("format") or DEFAULT_FORMAT
         audio = job.get("audio") or DEFAULT_AUDIO
         try:
@@ -464,11 +468,16 @@ class Worker(threading.Thread):
             return
         clip = self.library.get_clip(clip_id) or {}
         caption = job.get("caption") or clip.get("caption") or ""
-        res = open_tiktok_studio(video, caption)
-        self.library.add_history(clip_id, "tiktok_studio", platform="tiktok", file=str(video),
+        if platform == "instagram":
+            res = open_instagram_pc(video, caption)
+            event, label = "instagram_manual", "Instagram (PC)"
+        else:
+            res = open_tiktok_studio(video, caption)
+            event, label = "tiktok_studio", "TikTok Studio"
+        self.library.add_history(clip_id, event, platform=platform, file=str(video),
                                  clipboard=bool(res.get("clipboard")))
-        log.info("Opened TikTok Studio for %s (%s, clipboard=%s, browser=%s, explorer=%s)",
-                 clip_id, video.name, res.get("clipboard"), res.get("browser"), res.get("explorer"))
+        log.info("Opened %s for %s (%s, clipboard=%s, browser=%s, explorer=%s)",
+                 label, clip_id, video.name, res.get("clipboard"), res.get("browser"), res.get("explorer"))
 
     def _publish_job(self, job: dict) -> None:
         clip_id, platform = job["clip_id"], job["platform"]

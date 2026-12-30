@@ -594,6 +594,8 @@
     if (!c) return;
     S.publishing = { platform, clipId: c.id };
     const isTt = platform === "tiktok";
+    const isIg = platform === "instagram";
+    const hasPc = isTt || isIg;
     const logo = platform === "tiktok" ? "TT" : (platform === "instagram" ? "IG" : "YT");
     $("#pubLogo").textContent = logo;
     $("#pubLogo").classList.toggle("ig", platform === "instagram");
@@ -610,10 +612,13 @@
     $("#pubSubmit").textContent = t("publish.submit_" + platform);
     $("#pubSubmit").classList.remove("busy");
     const studioBtn = $("#pubStudio");
-    studioBtn.classList.toggle("hidden", !isTt);
+    studioBtn.classList.toggle("hidden", !hasPc);
     studioBtn.disabled = false;
-    studioBtn.textContent = t("publish.studio_btn");
-    $("#pubPcHint").classList.toggle("hidden", !isTt);
+    studioBtn.textContent = t(isIg ? "publish.ig_pc_btn" : "publish.studio_btn");
+    studioBtn.title = t(isIg ? "publish.ig_pc_title" : "publish.studio_title");
+    const pcHint = $("#pubPcHint");
+    pcHint.classList.toggle("hidden", !hasPc);
+    if (hasPc) pcHint.innerHTML = t(isIg ? "publish.ig_pc_hint_html" : "publish.pc_hint_html");
     refreshPublishWarn();
     $("#publishOverlay").classList.remove("hidden");
     setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }, 30);
@@ -702,13 +707,15 @@
     }
   }
 
-  async function openTikTokStudio() {
-    if (!S.publishing || S.publishing.platform !== "tiktok") return;
-    const { clipId } = S.publishing;
+  async function openPcUpload() {
+    if (!S.publishing) return;
+    const { platform, clipId } = S.publishing;
+    if (platform !== "tiktok" && platform !== "instagram") return;
     const c = clipById(clipId);
     if (!c) return;
+    const isIg = platform === "instagram";
     const caption = $("#pubCaption").value.trim();
-    if (!caption) { toast(t("publish.studio_need_caption")); return; }
+    if (!caption) { toast(t(isIg ? "publish.ig_pc_need_caption" : "publish.studio_need_caption")); return; }
     const btn = $("#pubStudio");
     if (btn.disabled) return;
     btn.disabled = true;
@@ -717,7 +724,7 @@
     try {
       const res = await api(`/api/clip/${encodeURIComponent(clipId)}/studio`, {
         method: "POST",
-        body: { caption, audio: currentAudio(c), format: currentFormat(c) },
+        body: { platform, caption, audio: currentAudio(c), format: currentFormat(c) },
       });
       delete S.overridesAudio[clipId];
       delete S.overridesFormat[clipId];
@@ -728,19 +735,19 @@
       closePublish();
       if (res.opened) {
         if (res.clipboard === false) {
-          toast(t("publish.studio_opened_noclip"), 5600);
+          toast(t(isIg ? "publish.ig_pc_opened_noclip" : "publish.studio_opened_noclip"), 5600);
         } else {
-          toast(t("publish.studio_opened"), 5800);
+          toast(t(isIg ? "publish.ig_pc_opened" : "publish.studio_opened"), 5800);
         }
       } else {
-        toast(t("publish.studio_rendering"), 4600);
+        toast(t(isIg ? "publish.ig_pc_rendering" : "publish.studio_rendering"), 4600);
       }
       S.sig = "";
       loadState();
     } catch (e) {
       btn.disabled = false;
       btn.textContent = oldLabel;
-      toast(t("publish.studio_failed", { error: e.message }), 4800);
+      toast(t(isIg ? "publish.ig_pc_failed" : "publish.studio_failed", { error: e.message }), 4800);
     }
   }
 
@@ -1289,7 +1296,7 @@
     $("#pubAiCtx").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") { ev.preventDefault(); aiTitle(); }
     });
-    $("#pubStudio").addEventListener("click", openTikTokStudio);
+    $("#pubStudio").addEventListener("click", openPcUpload);
     $("#pubSubmit").addEventListener("click", submitPublish);
     $("#pubCaption").addEventListener("input", updatePubCount);
     $("#pubCaption").addEventListener("keydown", (ev) => {

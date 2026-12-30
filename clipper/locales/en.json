@@ -398,5 +398,15 @@
   "selection.title_multi": "{n} clips selected",
   "selection.meta_multi": "Delete or right-click to remove · click to select one",
   "selection.eyebrow_multi": "{n} SELECTED",
-  "actions.delete_many": "Delete ({n})"
+  "actions.delete_many": "Delete ({n})",
+  "publish.ig_pc_btn": "Open Instagram (PC)",
+  "publish.ig_pc_title": "Copies the title, opens Instagram in your browser and reveals the clip in Explorer",
+  "publish.ig_pc_hint_html": "<b>Upload manually:</b> use <b>Open Instagram (PC)</b>: it copies the title, opens Instagram in your browser and shows the clip in Explorer so you can upload it as a Reel.",
+  "publish.ig_pc_need_caption": "Write a title before opening Instagram",
+  "publish.ig_pc_opened": "Instagram opened: drag the clip into the browser and paste the title (Ctrl+V).",
+  "publish.ig_pc_opened_noclip": "Instagram opened. Could not copy the title: paste it manually.",
+  "publish.ig_pc_rendering": "Rendering the clip and opening Instagram…",
+  "publish.ig_pc_failed": "Could not open Instagram: {error}",
+  "instagram.meta_blocked_hint": "Meta blocked the developer account/app (API access blocked). Open developers.facebook.com, complete 'Confirm Account' and try again later — or use Open Instagram (PC) to upload manually.",
+  "instagram.meta_checkpoint_hint": "Meta rejected the Page token (error 190). The developer account may need 'Confirm Account' or the token permissions changed: check developers.facebook.com and reconnect Instagram in Accounts & AI. You can also use Open Instagram (PC) to upload manually."
 }

@@ -398,5 +398,15 @@
   "selection.title_multi": "{n} clipes selecionados",
   "selection.meta_multi": "Delete ou clique direito para excluir · clique para selecionar um",
   "selection.eyebrow_multi": "{n} SELECIONADOS",
-  "actions.delete_many": "Excluir ({n})"
+  "actions.delete_many": "Excluir ({n})",
+  "publish.ig_pc_btn": "Abrir Instagram (PC)",
+  "publish.ig_pc_title": "Copia o título, abre o Instagram no navegador e mostra o clipe no Explorer",
+  "publish.ig_pc_hint_html": "<b>Envio manual:</b> use <b>Abrir Instagram (PC)</b>: copia o título, abre o Instagram no navegador e mostra o clipe no Explorer para você enviar como Reel.",
+  "publish.ig_pc_need_caption": "Escreva um título antes de abrir o Instagram",
+  "publish.ig_pc_opened": "Instagram aberto: arraste o clipe para o navegador e cole o título (Ctrl+V).",
+  "publish.ig_pc_opened_noclip": "Instagram aberto. Não foi possível copiar o título: cole manualmente.",
+  "publish.ig_pc_rendering": "Renderizando o clipe e abrindo o Instagram…",
+  "publish.ig_pc_failed": "Não foi possível abrir o Instagram: {error}",
+  "instagram.meta_blocked_hint": "A Meta bloqueou a conta de desenvolvedor/app (API access blocked). Abra developers.facebook.com, conclua 'Confirm Account' e tente mais tarde — ou use Abrir Instagram (PC) para enviar manualmente.",
+  "instagram.meta_checkpoint_hint": "A Meta rejeitou o token da Página (erro 190). A conta de desenvolvedor pode precisar de 'Confirm Account' ou as permissões do token mudaram: verifique developers.facebook.com e reconecte o Instagram em Contas e IA. Você também pode usar Abrir Instagram (PC) para enviar manualmente."
 }

@@ -29,7 +29,7 @@ RoundReel automatically records your CS2 matches (Competitive, Premier, FACEIT a
    - **Delete**: press **Supr (Delete)** to remove the selected clips, right-click a clip to delete it, or use the Delete button (confirmation required).
    - **✂️ Cut to highlights**: keeps only the seconds around each kill, with continuous audio across cuts.
    - **Upload to TikTok**: use **Open TikTok Studio (PC)** to publish from your PC with no API setup (it copies the title and shows the clip in Explorer to drag in), or connect the API for direct posting.
-   - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
+   - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)), or **Open Instagram (PC)** to copy the title, open Instagram in your browser and reveal the clip in Explorer for a manual upload (works without API and when Meta blocks the developer account).
    - **YouTube Shorts**: direct upload via YouTube Data API v3 (optional, see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)). Vertical 9:16 clips work best.
    - The ⚙️ gear opens Settings: language, microphone selection, **Video capture** (Game Capture, Window Capture or Display Capture), **Clip resolution** (1080p / 720p / 480p), recording toggles (**Community servers**, **Workshop maps, Deathmatch, etc.**), **Render clips while CS2 is running** (off by default to protect FPS), **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
 

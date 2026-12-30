@@ -100,7 +100,7 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | `POST /api/clip/{id}/highlight` | `{enabled: true\|false}`. Toggles tight per-kill highlight cut; clears cached variants so next preview re-renders. Returns `highlight_cut`, `highlight_duration`. |
 | `POST /api/clip/{id}/caption` | `{caption}` (max 2200 chars). |
 | `POST /api/clip/{id}/ai_title` | `{current?, context?}`. Uses configured AI endpoint or built-in generator (in the current app language); returns `{caption, source: "api"\|"local"}`. |
-| `POST /api/clip/{id}/studio` | `{caption, audio, format}`. Renders if needed, copies caption to clipboard, opens TikTok Studio in browser and reveals MP4 in Explorer. Returns `opened` or `queued`. |
+| `POST /api/clip/{id}/studio` | `{caption, audio, format, platform?: "tiktok"\|"instagram"}` (default `tiktok`). Renders if needed, copies caption to clipboard, opens TikTok Studio or Instagram in the browser and reveals the MP4 in Explorer. Returns `opened` or `queued` (+ `platform`). |
 | `POST /api/clip/{id}/upload` | `{platform: "tiktok"\|"instagram"\|"youtube", caption, audio, format}`. Queues upload; poll `clips[].post_results[platform].status` (`uploading`, `posted`, `failed`, `not_configured`). |
 | `POST /api/clip/{id}/delete` | `{}`. Permanently deletes clip + rendered files. Confirm with user first. |
 | `GET /media/<relative media path>` | Streaming audio/video/thumbnails. |

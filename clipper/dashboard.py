@@ -20,6 +20,7 @@ from .config import PROJECT_DIR, media_path
 from .i18n import get_language, messages as i18n_messages, normalize_lang, set_language, t
 from .media import RESOLUTIONS, highlight_segments, normalize_resolution, output_dims
 from .quota import clips_dir_bytes
+from .instagram_pc import open_instagram_pc
 from .tiktok_pc import open_tiktok_studio
 from .uploads.base import UploadError
 from .uploads.tiktok import DEFAULT_SCOPES, TikTokPlatform
@@ -961,10 +962,13 @@ class ApiHandler(BaseHTTPRequestHandler):
         })
 
     def _action_studio(self, clip_id: str, body: dict):
-        """Prepare the chosen clip variant and open TikTok Studio on the PC (web upload)."""
+        """Prepare the chosen clip variant and open TikTok Studio or Instagram on the PC."""
         clip = self._get_clip_or_404(clip_id)
         if clip is None:
             return
+        platform = str(body.get("platform") or "tiktok").strip().lower()
+        if platform not in ("tiktok", "instagram"):
+            return self._error(400, t("api.platform_invalid"))
         fmt = body.get("format") if body.get("format") in VALID_FORMATS else (clip.get("format") or "vertical")
         audio = body.get("audio") if body.get("audio") in VALID_AUDIO else (clip.get("audio") or "mix")
         caption = str(body.get("caption") or "").strip()[:2200] or (clip.get("caption") or "")
@@ -982,15 +986,22 @@ class ApiHandler(BaseHTTPRequestHandler):
         clip = self.ctx.library.get_clip(clip_id) or clip
         video = _fresh_variant_path(self.ctx.cfg, clip, fmt, audio)
         if video is not None:
-            res = open_tiktok_studio(video, caption)
-            self.ctx.library.add_history(clip_id, "tiktok_studio", platform="tiktok",
+            if platform == "instagram":
+                res = open_instagram_pc(video, caption)
+                event = "instagram_manual"
+            else:
+                res = open_tiktok_studio(video, caption)
+                event = "tiktok_studio"
+            self.ctx.library.add_history(clip_id, event, platform=platform,
                                          file=str(video), clipboard=bool(res.get("clipboard")))
             clip = self.ctx.library.get_clip(clip_id) or clip
-            return self._send_json({"ok": True, "opened": True, "clip": clip, **res})
-        # Variant not rendered yet: let the worker render it and then open TikTok Studio.
+            return self._send_json({"ok": True, "opened": True, "platform": platform,
+                                    "clip": clip, **res})
+        # Variant not rendered yet: let the worker render it and then open the PC upload page.
         self.ctx.worker.enqueue({"type": "studio", "clip_id": clip_id, "format": fmt,
-                                 "audio": audio, "caption": caption})
-        return self._send_json({"ok": True, "opened": False, "queued": True, "clip": clip})
+                                 "audio": audio, "caption": caption, "platform": platform})
+        return self._send_json({"ok": True, "opened": False, "queued": True,
+                                "platform": platform, "clip": clip})
 
     def _action_upload(self, clip_id: str, body: dict):
         clip = self._get_clip_or_404(clip_id)

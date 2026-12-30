@@ -45,8 +45,15 @@ class InstagramPlatform(BasePlatform):
                 msg = err.get("message") or t("instagram.graph_error")
                 code = err.get("code")
                 sub = err.get("error_subcode")
+                low = str(msg).lower()
+                hint = None
+                if (code == 200 and sub == 5258005) or "api access blocked" in low:
+                    hint = t("instagram.meta_blocked_hint")
+                elif code == 190 and ("impersonating" in low or "permission" in low):
+                    hint = t("instagram.meta_checkpoint_hint")
                 raise UploadError(f"Instagram: {msg}", code=f"{code}/{sub}", raw=data,
-                                  retryable=resp.status_code >= 500 or resp.status_code == 429 or code in (1, 2, 17, 4, 32))
+                                  retryable=resp.status_code >= 500 or resp.status_code == 429 or code in (1, 2, 17, 4, 32),
+                                  hint=hint)
             raise UploadError(f"Instagram (HTTP {resp.status_code}): {resp.text[:250]}", code=f"http_{resp.status_code}",
                               retryable=resp.status_code >= 500 or resp.status_code == 429, raw=data)
         if not isinstance(data, dict):

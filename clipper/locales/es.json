@@ -398,5 +398,15 @@
   "selection.title_multi": "{n} clips seleccionados",
   "selection.meta_multi": "Supr o clic derecho para eliminar · clic para seleccionar uno",
   "selection.eyebrow_multi": "{n} SELECCIONADOS",
-  "actions.delete_many": "Eliminar ({n})"
+  "actions.delete_many": "Eliminar ({n})",
+  "publish.ig_pc_btn": "Abrir Instagram (PC)",
+  "publish.ig_pc_title": "Copia el título, abre Instagram en el navegador y muestra el clip en el Explorador",
+  "publish.ig_pc_hint_html": "<b>Subida manual:</b> usá <b>Abrir Instagram (PC)</b>: copia el título, abre Instagram en el navegador y muestra el clip en el Explorador para que lo subas como Reel.",
+  "publish.ig_pc_need_caption": "Escribí un título antes de abrir Instagram",
+  "publish.ig_pc_opened": "Instagram abierto: arrastrá el clip al navegador y pegá el título (Ctrl+V).",
+  "publish.ig_pc_opened_noclip": "Instagram abierto. No se pudo copiar el título: pegalo a mano.",
+  "publish.ig_pc_rendering": "Renderizando el clip y abriendo Instagram…",
+  "publish.ig_pc_failed": "No se pudo abrir Instagram: {error}",
+  "instagram.meta_blocked_hint": "Meta bloqueó la cuenta de desarrollador/app (API access blocked). Entrá a developers.facebook.com, completá 'Confirm Account' y probá más tarde; o usá Abrir Instagram (PC) para subir manualmente.",
+  "instagram.meta_checkpoint_hint": "Meta rechazó el token de la Página (error 190). Puede que la cuenta de desarrollador necesite 'Confirm Account' o cambiaron los permisos del token: revisá developers.facebook.com y reconectá Instagram en Cuentas e IA. También podés usar Abrir Instagram (PC) para subir manualmente."
 }
