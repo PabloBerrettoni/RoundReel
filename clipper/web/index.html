@@ -37,9 +37,9 @@
         <div class="empty" id="empty">
           <div class="empty-orb"><span>🎬</span></div>
           <div class="empty-title" data-i18n="empty.title">No clips yet</div>
-          <div class="empty-sub" data-i18n-html="empty.sub_html">Open CS2 and play a <b>Competitive</b>, <b>Premier</b> or <b>FACEIT</b> match.<br>While this app is open, clips are created automatically and show up here.</div>
+          <div class="empty-sub" data-i18n-html="empty.sub_html">Open CS2 and play a <b>Competitive</b>, <b>Premier</b>, <b>FACEIT</b> or <b>Wingman (2v2)</b> match.<br>While this app is open, clips are created automatically and show up here. Enable community servers or workshop/DM modes in Settings.</div>
           <div class="empty-tags">
-            <span class="tag ok">Competitive</span><span class="tag ok">Premier</span><span class="tag ok">FACEIT</span>
+            <span class="tag ok">Competitive</span><span class="tag ok">Premier</span><span class="tag ok">FACEIT</span><span class="tag ok">Wingman 2v2</span>
             <span class="tag no">Deathmatch</span><span class="tag no">1v1</span><span class="tag no">Workshop</span>
           </div>
         </div>
@@ -172,7 +172,7 @@
         <div class="modal-head">
           <div class="confirm-icon" aria-hidden="true">🗑️</div>
           <div class="modal-titles">
-            <div class="modal-title" data-i18n="confirm.title">Delete this clip?</div>
+            <div class="modal-title" id="confirmTitle" data-i18n="confirm.title">Delete this clip?</div>
             <div class="confirm-text" id="confirmText" data-i18n="confirm.text_default">The video is deleted and cannot be recovered.</div>
           </div>
         </div>
@@ -183,7 +183,7 @@
       </div>
     </div>
 
-    <!-- ===================== Settings modal (language, microphone, storage) ===================== -->
+    <!-- ===================== Settings modal (language, mic, capture, modes, storage) ===================== -->
     <div class="overlay hidden" id="settingsOverlay">
       <div class="modal settings-modal">
         <div class="modal-head">
@@ -221,6 +221,40 @@
             <option value="display" data-i18n="settings.capture_display">Display Capture (if clips are black)</option>
           </select>
           <div class="quota-hint" data-i18n="settings.capture_hint">If clips come out black or OBS crashes, choose Window Capture or Display Capture, close OBS and reopen RoundReel.</div>
+        </div>
+        <div class="mic-block">
+          <span class="pub-label" data-i18n="settings.resolution_label">Clip resolution</span>
+          <select id="setResolution" class="mic-select" aria-label="Clip resolution">
+            <option value="1080p" data-i18n="settings.resolution_1080">1080p (Full HD)</option>
+            <option value="720p" data-i18n="settings.resolution_720">720p (HD)</option>
+            <option value="480p" data-i18n="settings.resolution_480">480p (SD · smaller files)</option>
+          </select>
+          <div class="quota-hint" data-i18n="settings.resolution_hint">Rendered clip size for vertical (9:16) and horizontal (16:9). Existing clips re-render on demand when played.</div>
+        </div>
+        <div class="mic-block">
+          <span class="pub-label" data-i18n="settings.record_label">Recording modes</span>
+          <label class="toggle-row" for="setRecordCommunity">
+            <input type="checkbox" id="setRecordCommunity">
+            <span class="toggle-text">
+              <span class="toggle-title" data-i18n="settings.record_community">Community servers</span>
+              <span class="toggle-hint" data-i18n="settings.record_community_hint">Also record community/custom server modes (retakes, surf, custom rules).</span>
+            </span>
+          </label>
+          <label class="toggle-row" for="setRecordExtra">
+            <input type="checkbox" id="setRecordExtra">
+            <span class="toggle-text">
+              <span class="toggle-title" data-i18n="settings.record_extra">Workshop maps, Deathmatch, etc.</span>
+              <span class="toggle-hint" data-i18n="settings.record_extra_hint">Also record workshop/custom maps and arcade modes like Deathmatch, Casual, Arms Race and Gun Game.</span>
+            </span>
+          </label>
+          <label class="toggle-row" for="setRenderInGame">
+            <input type="checkbox" id="setRenderInGame">
+            <span class="toggle-text">
+              <span class="toggle-title" data-i18n="settings.render_in_game">Render clips while CS2 is running</span>
+              <span class="toggle-hint" data-i18n="settings.render_in_game_hint">Off by default to protect FPS: rendering waits until you close CS2. Turn on if your PC can handle it.</span>
+            </span>
+          </label>
+          <div class="quota-hint" data-i18n="settings.wingman_hint">Wingman (2v2) on official servers is always recorded.</div>
         </div>
         <div class="quota-head">
           <span class="pub-label" data-i18n="settings.quota_usage_label">Current clip folder usage</span>

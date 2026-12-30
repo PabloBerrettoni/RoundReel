@@ -11,7 +11,7 @@ from pathlib import Path
 from . import media
 from .captions import build_caption
 from .config import media_path
-from .highlights import build_clip_defs
+from .highlights import build_clip_defs, is_round_mode
 from .i18n import t
 from .media import MediaError, RenderCancelled
 from .quota import enforce_clip_quota
@@ -35,6 +35,8 @@ class Worker(threading.Thread):
         self._pending = 0
         self._queued_renders: set[tuple[str, str, str]] = set()
         self._current: str | None = None
+        # Clip ids already created live (or finalized); keeps deleted clips from coming back.
+        self._live_known_ids: set[str] = set()
 
     # ------------------------------------------------------------------ #
     # Queue management
@@ -73,6 +75,9 @@ class Worker(threading.Thread):
                 if kind == "process_session":
                     self._current = f"Procesando {job.get('session_id')}"
                     self._process_session(job["session_id"])
+                elif kind == "live_clips":
+                    self._current = None
+                    self._live_clips(job)
                 elif kind == "render":
                     self._current = f"Renderizando {job.get('clip_id')}"
                     self._render_job(job)
@@ -138,9 +143,19 @@ class Worker(threading.Thread):
         except Exception:
             return False
 
+    def _render_in_game(self) -> bool:
+        try:
+            return bool(self.cfg.get("clips.render_in_game", False))
+        except Exception:
+            return False
+
+    def _render_blocked_by_game(self) -> bool:
+        """True when a render must wait because CS2 is running and in-game rendering is off."""
+        return (not self._render_in_game()) and self._game_running()
+
     def _cancel_auto_render(self) -> bool:
-        """Abort automatic renders as soon as CS2 (re)starts or the app is closing."""
-        return self.stop_event.is_set() or self._game_running()
+        """Abort automatic renders as soon as CS2 (re)starts (unless allowed) or the app is closing."""
+        return self.stop_event.is_set() or self._render_blocked_by_game()
 
     def _cancel_on_stop(self) -> bool:
         return self.stop_event.is_set()
@@ -156,7 +171,7 @@ class Worker(threading.Thread):
         if not isinstance(sess, dict):
             log.warning("process_session: missing session %s", session_id)
             return
-        if sess.get("status") != "recorded" or not sess.get("recording"):
+        if sess.get("status") not in ("recorded", "interrupted") or not sess.get("recording"):
             return
         rec_abs = media_path(cfg, sess["recording"])
         if not rec_abs.exists():
@@ -192,11 +207,21 @@ class Worker(threading.Thread):
         for c in clips:
             c["audio"] = DEFAULT_AUDIO
             c["format"] = str(clips_cfg.get("video_mode", DEFAULT_FORMAT) or DEFAULT_FORMAT)
-        self.library.add_clips(clips)
+        # Clips completed during the match may already exist (live creation). Add only the
+        # missing ones, and don't resurrect clips the user deleted during the match.
+        existing = {c.get("id") for c in self.library.all_clips()}
+        new_clips = [c for c in clips
+                     if c["id"] not in existing and c["id"] not in self._live_known_ids]
+        if new_clips:
+            self.library.add_clips(new_clips)
+        self._live_known_ids.update(c["id"] for c in clips)
 
-        # Thumbnails (cheap) so the grid is immediately populated
+        # Thumbnails (cheap) so the grid is immediately populated; only for clips without one.
         for c in clips:
             cid = c["id"]
+            cur = self.library.get_clip(cid)
+            if cur is None or cur.get("thumb"):
+                continue
             clip_dir = ensure_dir(Path(cfg.clips_dir) / cid)
             thumb_abs = clip_dir / "thumb.jpg"
             when = max(float(c["start_offset"]) + 0.05, float(c["first_kill_offset"]) - 0.25)
@@ -222,14 +247,85 @@ class Worker(threading.Thread):
         except Exception:
             log.exception("clip quota check failed")
 
+    def _live_clips(self, job: dict) -> None:
+        """Create clip cards for rounds that finished while the match is still being recorded.
+
+        Rendering stays on demand (play/upload); the bytes of each completed clip are already
+        written to the growing MKV, so in-game rendering works too when clips.render_in_game is on.
+        """
+        cfg = self.cfg
+        events = job.get("events") or []
+        if not events:
+            return
+        rec_started = float(job.get("rec_started_at") or 0.0)
+        rec_now = float(job.get("rec_now") or 0.0)
+        if rec_started <= 0 or rec_now <= 0:
+            return
+        rec_abs = media_path(cfg, str(job.get("recording") or ""))
+        if not rec_abs.exists():
+            return
+        clips_cfg = cfg.section("clips")
+        # Huge rec_duration: don't clamp windows to the current file end here; readiness checks
+        # below guarantee the clip's post-roll bytes are already written.
+        try:
+            defs = build_clip_defs(
+                events, session_id=job["session_id"], rec_started_at=rec_started,
+                rec_duration=10 ** 9, clips_cfg=clips_cfg,
+                recording=str(job.get("recording") or ""),
+                map_name=job.get("map"), mode=job.get("mode"),
+            )
+        except Exception:
+            log.exception("live clips: build failed for session %s", job.get("session_id"))
+            return
+        ended_rounds = {e.get("round") for e in events if e.get("type") == "round_end"}
+        existing = {c.get("id") for c in self.library.all_clips()}
+        post_roll = max(0.0, float(clips_cfg.get("post_roll", 4.0) or 0.0))
+        merge_gap = max(0.0, float(clips_cfg.get("merge_gap", 10.0) or 0.0))
+        fmt_default = str(clips_cfg.get("video_mode", DEFAULT_FORMAT) or DEFAULT_FORMAT)
+        added = 0
+        for c in defs:
+            cid = c["id"]
+            if cid in existing or cid in self._live_known_ids:
+                continue
+            end_off = float(c.get("end_offset") or 0.0)
+            if end_off > rec_now - 0.75:
+                continue  # post-roll isn't fully written yet
+            mode = str(c.get("mode") or job.get("mode") or "").lower()
+            if is_round_mode(mode):
+                rnd = c.get("round")
+                if rnd is not None and rnd not in ended_rounds:
+                    continue  # wait for the round to finish (one clip per round)
+            else:
+                last_kill = max((float(k.get("offset") or 0.0) for k in (c.get("kills") or [])),
+                                default=end_off)
+                if rec_now - last_kill < max(post_roll, merge_gap) + 0.5:
+                    continue  # keep time-gap grouping stable for DM/community modes
+            c["audio"] = DEFAULT_AUDIO
+            c["format"] = fmt_default
+            self.library.add_clips([c])
+            self._live_known_ids.add(cid)
+            existing.add(cid)
+            # Thumbnail from the still-growing recording (single frame, cheap).
+            clip_dir = ensure_dir(Path(cfg.clips_dir) / cid)
+            thumb_abs = clip_dir / "thumb.jpg"
+            when = max(float(c["start_offset"]) + 0.05, float(c["first_kill_offset"]) - 0.25)
+            try:
+                if media.make_thumbnail(cfg, rec_abs, when, thumb_abs):
+                    self.library.update_clip(cid, thumb=f"clips/{cid}/thumb.jpg")
+            except Exception as e:
+                log.debug("live thumbnail %s failed: %s", cid, e)
+            added += 1
+        if added:
+            log.info("Live clips: added %d clip(s) for session %s", added, job.get("session_id"))
+
     def _backfill_variants(self) -> None:
         """Make sure older clips also have the auto-generated vertical + PC 16:9 versions."""
-        if self._game_running():
+        if self._render_blocked_by_game():
             log.info("CS2 running: deferring backfill renders until it closes")
             return
         auto_min = int(self.cfg.get("clips.auto_render_min_kills", 2) or 2)
         for c in self.library.all_clips():
-            if self._game_running():
+            if self._render_blocked_by_game():
                 log.info("CS2 started: stopping backfill renders")
                 return
             if c.get("skipped") or int(c.get("kills_count") or 1) < auto_min:
@@ -237,7 +333,7 @@ class Worker(threading.Thread):
             if not c.get("recording"):
                 continue
             for fmt in ("vertical", "horizontal"):
-                if self._game_running():
+                if self._render_blocked_by_game():
                     log.info("CS2 started: stopping backfill renders")
                     return
                 key = f"{fmt}:{DEFAULT_AUDIO}"

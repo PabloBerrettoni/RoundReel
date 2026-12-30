@@ -155,16 +155,24 @@ def audio_graph(audio_cfg: dict, audio_mode: str, n_streams: int, has_music: boo
     if mode == "mic":
         return f"[0:a:{m}]volume={_db(audio_cfg.get('mic_gain_db', 0.0))}[aout]", False
 
-    lines = [
-        f"[0:a:{g}]volume={_db(audio_cfg.get('mix_game_db', -3.0))}[ag]",
-        f"[0:a:{m}]volume={_db(audio_cfg.get('mix_mic_db', 4.0))}[am]",
-    ]
     base = "ag"
     if audio_cfg.get("duck_game", True):
         thr = float(audio_cfg.get("duck_threshold", 0.02))
         ratio = float(audio_cfg.get("duck_ratio", 4.0))
-        lines.append(f"[ag][am]sidechaincompress=threshold={thr:g}:ratio={ratio:g}:attack=20:release=300:makeup=1[agd]")
+        # Sidechain ducking needs the microphone signal in two places (sidechain + mix).
+        # Reusing the same [am] label silently dropped the mic from the mix (ffmpeg only
+        # linked it to the sidechain), so every "Game + Microphone" clip had game audio only.
+        lines = [
+            f"[0:a:{g}]volume={_db(audio_cfg.get('mix_game_db', -3.0))}[ag]",
+            f"[0:a:{m}]volume={_db(audio_cfg.get('mix_mic_db', 4.0))},asplit=2[am][amsc]",
+            f"[ag][amsc]sidechaincompress=threshold={thr:g}:ratio={ratio:g}:attack=20:release=300:makeup=1[agd]",
+        ]
         base = "agd"
+    else:
+        lines = [
+            f"[0:a:{g}]volume={_db(audio_cfg.get('mix_game_db', -3.0))}[ag]",
+            f"[0:a:{m}]volume={_db(audio_cfg.get('mix_mic_db', 4.0))}[am]",
+        ]
     lines.append(f"[{base}][am]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=disabled[mix]")
     used_music = False
     if mode == "mix_music" and has_music:
@@ -195,8 +203,27 @@ def video_graph(fmt: str, target_w: int, target_h: int, src_w: int, src_h: int) 
     return graph, "blur"
 
 
+RESOLUTIONS: dict[str, dict[str, tuple[int, int]]] = {
+    "1080p": {"vertical": (1080, 1920), "horizontal": (1920, 1080)},
+    "720p": {"vertical": (720, 1280), "horizontal": (1280, 720)},
+    "480p": {"vertical": (480, 854), "horizontal": (854, 480)},
+}
+DEFAULT_RESOLUTION = "1080p"
+
+
+def normalize_resolution(value) -> str:
+    v = str(value or "").strip().lower()
+    return v if v in RESOLUTIONS else DEFAULT_RESOLUTION
+
+
 def output_dims(clips_cfg: dict, fmt: str) -> tuple[int, int, str]:
-    if fmt == "horizontal":
+    fmt_norm = "horizontal" if str(fmt).lower() == "horizontal" else "vertical"
+    # The resolution preset applies to both orientations; old configs without the key
+    # fall back to their explicit width/height values.
+    if clips_cfg.get("resolution") is not None:
+        w, h = RESOLUTIONS[normalize_resolution(clips_cfg.get("resolution"))][fmt_norm]
+        return w, h, fmt_norm
+    if fmt_norm == "horizontal":
         return int(clips_cfg.get("horizontal_width", 1920)), int(clips_cfg.get("horizontal_height", 1080)), "horizontal"
     return int(clips_cfg.get("vertical_width", 1080)), int(clips_cfg.get("vertical_height", 1920)), "vertical"
 

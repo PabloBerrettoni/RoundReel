@@ -14,7 +14,14 @@
     cs_office: "Office", cs_italy: "Italy", cs_agency: "Agency", cs_havana: "Havana",
   };
   const KIND_LABEL = { ace: "ACE", multi4: "4K", multi3: "3K", multi2: "2K", kill: "KILL" };
-  const MODE_LABEL = { competitive: "Competitive", premier: "Premier", faceit: "FACEIT" };
+  const MODE_LABEL = {
+    competitive: "Competitive", premier: "Premier", faceit: "FACEIT",
+    scrimcomp2v2: "Wingman 2v2", wingman: "Wingman 2v2",
+    deathmatch: "Deathmatch", teamdeathmatch: "Team Deathmatch", casual: "Casual",
+    gungameprogressive: "Gun Game", gungametrbomb: "Demolition", armsrace: "Arms Race",
+    training: "Training", survival: "Survival", cooperative: "Co-op", skirmish: "Skirmish",
+    custom: "Community", scrimcomp5v5: "Community 5v5",
+  };
   const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
   const AUDIO_OPTIONS = ["game", "mic", "mix", "mix_music"];
   const PLATFORMS = ["tiktok", "instagram", "youtube"];
@@ -23,7 +30,9 @@
   const S = {
     state: null,
     clips: [],
-    selectedId: null,
+    selectedIds: new Set(),
+    anchorId: null,
+    confirmIds: [],
     overridesAudio: {},
     overridesFormat: {},
     sig: "",
@@ -97,7 +106,8 @@
     }[c]));
   }
   function clipById(id) { return S.clips.find((c) => c.id === id) || null; }
-  function selectedClip() { return S.selectedId ? clipById(S.selectedId) : null; }
+  function selectedClips() { return S.clips.filter((c) => S.selectedIds.has(c.id)); }
+  function selectedClip() { const s = selectedClips(); return s.length === 1 ? s[0] : null; }
   function currentAudio(c) { return S.overridesAudio[c.id] ?? c.audio ?? "mix"; }
   function currentFormat(c) { return S.overridesFormat[c.id] ?? c.format ?? "vertical"; }
   function variantFile(c, fmt, audio) {
@@ -181,7 +191,9 @@
   function applyState(st) {
     S.state = st;
     S.clips = st.clips || [];
-    if (S.selectedId && !clipById(S.selectedId)) S.selectedId = null;
+    const existingIds = new Set(S.clips.map((c) => c.id));
+    for (const id of [...S.selectedIds]) if (!existingIds.has(id)) S.selectedIds.delete(id);
+    if (S.anchorId && !existingIds.has(S.anchorId)) S.anchorId = null;
     updateStatus(st);
     updateConns(st);
     if (st.quota) { S.quota = st.quota; updateQuotaUI(); }
@@ -303,7 +315,7 @@
       const thumb = c.thumb
         ? `<img src="/media/${esc(c.thumb)}?v=${Math.round(c.created_at || 0)}" alt="" draggable="false">`
         : `<div class="no-thumb">🎯</div>`;
-      const sel = c.id === S.selectedId ? " selected" : "";
+      const sel = S.selectedIds.has(c.id) ? " selected" : "";
       const kindCls = c.kind === "ace" ? " ace" : (c.kind === "multi4" ? " multi4" : "");
       const pend = c.render_state === "rendering"
         ? `<span class="pmark st-busy">⏳ render</span>` : "";
@@ -331,22 +343,43 @@
     grid.scrollTop = scroll;
   }
 
-  function selectClip(id) {
-    if (S.selectedId === id) return;
-    S.selectedId = id;
+  function syncCardSelection() {
     for (const card of document.querySelectorAll("#grid .card")) {
-      card.classList.toggle("selected", card.dataset.id === id);
+      card.classList.toggle("selected", S.selectedIds.has(card.dataset.id));
     }
+  }
+
+  function selectClip(id, { toggle = false, range = false } = {}) {
+    const ids = S.clips.map((c) => c.id);
+    if (!ids.includes(id)) return;
+    if (range && S.anchorId && ids.includes(S.anchorId)) {
+      const a = ids.indexOf(S.anchorId), b = ids.indexOf(id);
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      S.selectedIds.clear();
+      for (let i = lo; i <= hi; i++) S.selectedIds.add(ids[i]);
+    } else if (toggle) {
+      if (S.selectedIds.has(id)) S.selectedIds.delete(id);
+      else S.selectedIds.add(id);
+      S.anchorId = id;
+    } else {
+      S.selectedIds.clear();
+      S.selectedIds.add(id);
+      S.anchorId = id;
+    }
+    syncCardSelection();
     updateSelectionUI();
   }
 
   function updateSelectionUI() {
-    const c = selectedClip();
-    const has = !!c;
-    $("#selTitle").textContent = has
-      ? t("selection.title_sel", { kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map) })
-      : t("selection.title");
-    if (has) {
+    const clips = selectedClips();
+    const n = clips.length;
+    const c = n === 1 ? clips[0] : null;
+    const single = n === 1;
+    const has = n > 0;
+    if (single) {
+      $("#selTitle").textContent = t("selection.title_sel", {
+        kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map),
+      });
       const bits = [];
       bits.push(killsText(c.kills_count || 0));
       if (c.headshots > 0) bits.push(t("meta.hs", { n: c.headshots }));
@@ -354,30 +387,38 @@
       bits.push(modeLabel(c.mode));
       bits.push(audioText(c));
       bits.push(fmtLabel(currentFormat(c)));
-      $("#selMeta").textContent = bits.join(" · ");
+      $("#selMeta").textContent = bits.join(" ? ");
       $("#selEyebrow").textContent = c.auto_selected ? t("selection.eyebrow_auto") : t("selection.eyebrow");
+    } else if (n > 1) {
+      $("#selTitle").textContent = t("selection.title_multi", { n });
+      $("#selMeta").textContent = t("selection.meta_multi");
+      $("#selEyebrow").textContent = t("selection.eyebrow_multi", { n });
     } else {
+      $("#selTitle").textContent = t("selection.title");
       $("#selMeta").textContent = t("selection.meta_hint");
       $("#selEyebrow").textContent = t("selection.eyebrow");
     }
     const selAudio = $("#optAudio"), selFormat = $("#optFormat");
-    selAudio.disabled = !has;
-    selFormat.disabled = !has;
-    if (has) {
+    selAudio.disabled = !single;
+    selFormat.disabled = !single;
+    if (single) {
       selAudio.value = currentAudio(c);
       selFormat.value = currentFormat(c);
     }
-    $("#btnPlay").disabled = !has;
+    $("#btnPlay").disabled = !single;
     const hlBtn = $("#btnHighlights");
     if (hlBtn) {
-      hlBtn.disabled = !has;
-      hlBtn.classList.toggle("on", !!(has && c.highlight_cut));
-      hlBtn.textContent = (has && c.highlight_cut) ? t("actions.highlights_on") : t("actions.highlights_btn");
+      hlBtn.disabled = !single;
+      hlBtn.classList.toggle("on", !!(single && c.highlight_cut));
+      hlBtn.textContent = (single && c.highlight_cut) ? t("actions.highlights_on") : t("actions.highlights_btn");
     }
-    $("#btnTiktok").disabled = !has;
-    $("#btnInstagram").disabled = !has;
-    $("#btnYoutube").disabled = !has;
-    $("#btnDelete").disabled = !has;
+    $("#btnTiktok").disabled = !single;
+    $("#btnInstagram").disabled = !single;
+    $("#btnYoutube").disabled = !single;
+    const delBtn = $("#btnDelete");
+    delBtn.disabled = !has;
+    const delLabel = delBtn.querySelector("span");
+    if (delLabel) delLabel.textContent = n > 1 ? t("actions.delete_many", { n }) : t("actions.delete");
     // music option availability
     const musicAvail = !!(S.state && S.state.defaults && S.state.defaults.music_available);
     const opt = selAudio.querySelector('option[value="mix_music"]');
@@ -385,7 +426,7 @@
       opt.disabled = !musicAvail;
       opt.textContent = musicAvail ? t("audio.mix_music") : t("audio.mix_music_nomusic");
     }
-    if (has && !musicAvail && currentAudio(c) === "mix_music") {
+    if (single && !musicAvail && currentAudio(c) === "mix_music") {
       S.overridesAudio[c.id] = "mix";
       selAudio.value = "mix";
     }
@@ -801,6 +842,14 @@
     if (langSel) langSel.value = (S.state && S.state.language) || LANG || "en";
     const capSel = $("#setCapture");
     if (capSel) capSel.value = (S.state && S.state.capture_mode) || "game";
+    const resSel = $("#setResolution");
+    if (resSel) resSel.value = (S.state && S.state.resolution) || "1080p";
+    const rc = $("#setRecordCommunity");
+    if (rc) rc.checked = !!(S.state && S.state.record_community);
+    const re = $("#setRecordExtra");
+    if (re) re.checked = !!(S.state && S.state.record_extra);
+    const rig = $("#setRenderInGame");
+    if (rig) rig.checked = !!(S.state && S.state.render_in_game);
     const input = $("#setLimit");
     const max = quotaMax();
     input.value = Number.isInteger(max) ? String(max) : String(Math.round(max * 100) / 100);
@@ -826,11 +875,20 @@
     const lang = (langSel && langSel.value) ? langSel.value : (LANG || "en");
     const capSel = $("#setCapture");
     const captureMode = (capSel && capSel.value) ? capSel.value : "game";
+    const resSel = $("#setResolution");
+    const resolution = (resSel && resSel.value) ? resSel.value : "1080p";
+    const renderInGame = !!($("#setRenderInGame") && $("#setRenderInGame").checked);
+    const recordCommunity = !!($("#setRecordCommunity") && $("#setRecordCommunity").checked);
+    const recordExtra = !!($("#setRecordExtra") && $("#setRecordExtra").checked);
     btn.classList.add("busy");
     try {
       const res = await api("/api/settings", {
         method: "POST",
-        body: { max_total_gb: v, mic_device_id: micId, language: lang, capture_mode: captureMode },
+        body: {
+          max_total_gb: v, mic_device_id: micId, language: lang, capture_mode: captureMode,
+          resolution, render_in_game: renderInGame,
+          record_community: recordCommunity, record_extra: recordExtra,
+        },
       });
       if (res.quota) { S.quota = res.quota; updateQuotaUI(); }
       closeSettings();
@@ -1104,28 +1162,43 @@
   // ------------------------------------------------------------------ //
   // Delete
   // ------------------------------------------------------------------ //
-  function openConfirm() {
-    const c = selectedClip();
-    if (!c) return;
+  function openConfirm(ids = null) {
+    const list = (ids && ids.length ? ids : [...S.selectedIds]).filter((id) => clipById(id));
+    if (!list.length) return;
     S.confirming = true;
-    $("#confirmText").textContent = t("confirm.message", {
-      kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map), dur: fmtDur(c.duration),
-    });
+    S.confirmIds = list;
+    const title = $("#confirmTitle");
+    const ok = $("#confirmOk");
+    if (list.length === 1) {
+      const c = clipById(list[0]);
+      if (title) title.textContent = t("confirm.title");
+      $("#confirmText").textContent = t("confirm.message", {
+        kind: KIND_LABEL[c.kind] || c.title, map: mapName(c.map), dur: fmtDur(c.duration),
+      });
+      if (ok) ok.textContent = t("confirm.delete");
+    } else {
+      if (title) title.textContent = t("confirm.title_multi", { n: list.length });
+      $("#confirmText").textContent = t("confirm.message_multi", { n: list.length });
+      if (ok) ok.textContent = t("confirm.delete_multi", { n: list.length });
+    }
     $("#confirmOverlay").classList.remove("hidden");
   }
   function closeConfirm() {
     S.confirming = false;
+    S.confirmIds = [];
     $("#confirmOverlay").classList.add("hidden");
   }
   async function doDelete() {
-    const c = selectedClip();
-    if (!c) return closeConfirm();
+    const ids = (S.confirmIds && S.confirmIds.length ? S.confirmIds : [...S.selectedIds]).slice();
+    if (!ids.length) return closeConfirm();
     try {
-      await api(`/api/clip/${encodeURIComponent(c.id)}/delete`, { method: "POST", body: {} });
-      S.selectedId = null;
+      const res = await api("/api/clips/delete", { method: "POST", body: { ids } });
+      for (const id of ids) S.selectedIds.delete(id);
+      if (S.anchorId && ids.includes(S.anchorId)) S.anchorId = null;
       S.sig = "";
       closeConfirm();
-      toast(t("toast.clip_deleted"));
+      const n = Number(res.count || 0);
+      toast(n > 1 ? t("toast.clips_deleted", { n }) : t("toast.clip_deleted"));
       loadState();
     } catch (e) {
       toast(t("toast.delete_failed", { error: e.message }));
@@ -1139,7 +1212,22 @@
     const grid = $("#grid");
     grid.addEventListener("click", (ev) => {
       const card = ev.target.closest(".card");
-      if (card) selectClip(card.dataset.id);
+      if (!card) return;
+      selectClip(card.dataset.id, { range: ev.shiftKey, toggle: ev.ctrlKey || ev.metaKey });
+    });
+    grid.addEventListener("contextmenu", (ev) => {
+      const card = ev.target.closest(".card");
+      if (!card) return;
+      ev.preventDefault();
+      const id = card.dataset.id;
+      if (!S.selectedIds.has(id)) {
+        S.selectedIds.clear();
+        S.selectedIds.add(id);
+        S.anchorId = id;
+        syncCardSelection();
+        updateSelectionUI();
+      }
+      openConfirm();
     });
     grid.addEventListener("dblclick", (ev) => {
       const card = ev.target.closest(".card");
@@ -1149,7 +1237,10 @@
       const card = ev.target.closest(".card");
       if (!card) return;
       if (ev.key === "Enter") openPlayer(card.dataset.id);
-      if (ev.key === " ") { ev.preventDefault(); selectClip(card.dataset.id); }
+      if (ev.key === " ") {
+        ev.preventDefault();
+        selectClip(card.dataset.id, { range: ev.shiftKey, toggle: ev.ctrlKey || ev.metaKey });
+      }
     });
 
     $("#optAudio").addEventListener("change", (ev) => {
@@ -1169,12 +1260,12 @@
       loadState();
     });
 
-    $("#btnPlay").addEventListener("click", () => { if (S.selectedId) openPlayer(S.selectedId); });
+    $("#btnPlay").addEventListener("click", () => { const c = selectedClip(); if (c) openPlayer(c.id); });
     $("#btnHighlights").addEventListener("click", toggleHighlights);
     $("#btnTiktok").addEventListener("click", () => openPublish("tiktok"));
     $("#btnInstagram").addEventListener("click", () => openPublish("instagram"));
     $("#btnYoutube").addEventListener("click", () => openPublish("youtube"));
-    $("#btnDelete").addEventListener("click", openConfirm);
+    $("#btnDelete").addEventListener("click", () => openConfirm());
 
     $("#conns").addEventListener("click", (ev) => {
       if (ev.target.closest("[data-creds]")) openCreds();
@@ -1235,12 +1326,21 @@
     $("#updateBtn").addEventListener("click", openUpdatePage);
 
     document.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      if (!$("#confirmOverlay").classList.contains("hidden")) return closeConfirm();
-      if (!$("#publishOverlay").classList.contains("hidden")) return closePublish();
-      if (!$("#credsOverlay").classList.contains("hidden")) return closeCreds();
-      if (!$("#settingsOverlay").classList.contains("hidden")) return closeSettings();
-      if (!$("#playerOverlay").classList.contains("hidden")) return closePlayer();
+      if (ev.key === "Escape") {
+        if (!$("#confirmOverlay").classList.contains("hidden")) return closeConfirm();
+        if (!$("#publishOverlay").classList.contains("hidden")) return closePublish();
+        if (!$("#credsOverlay").classList.contains("hidden")) return closeCreds();
+        if (!$("#settingsOverlay").classList.contains("hidden")) return closeSettings();
+        if (!$("#playerOverlay").classList.contains("hidden")) return closePlayer();
+        return;
+      }
+      if (ev.key !== "Delete") return;
+      const tgt = ev.target;
+      if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.isContentEditable)) return;
+      for (const sel of ["#confirmOverlay", "#publishOverlay", "#credsOverlay", "#settingsOverlay", "#playerOverlay"]) {
+        if (!$(sel).classList.contains("hidden")) return;
+      }
+      if (S.selectedIds.size > 0) { ev.preventDefault(); openConfirm(); }
     });
 
     // Tell the local app to shut down when the app window is really closed.

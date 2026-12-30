@@ -2,7 +2,7 @@
 
 **Tus mejores jugadas de Counter-Strike 2, convertidas en clips verticales listos para publicar.**
 
-RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier y FACEIT), detecta tus kills por Game State Integration, recorta los highlights, los renderiza en 9:16 (1080×1920) o 16:9 y te ayuda a subirlos a TikTok e Instagram.
+RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier, FACEIT y Wingman 2v2), detecta tus kills por Game State Integration, recorta los highlights, los renderiza en 9:16 o 16:9 (1080p, 720p o 480p) y te ayuda a subirlos a TikTok, Instagram y YouTube Shorts.
 
 > **No se ejecuta solo.** RoundReel no arranca con Windows ni se engancha al iniciar CS2. Se abre cuando vos lo abrís y graba mientras esté abierto.
 
@@ -23,14 +23,15 @@ RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier y FAC
    - Crea su propio perfil y escena de OBS (`RoundReel`) y habilita el servidor WebSocket mientras OBS está cerrado. No toca tus perfiles/escenas personales.
    - Instala la config de Game State Integration en la carpeta `cfg` de CS2 (archivo `gamestate_integration_roundreel.cfg`).
    - Si Windows SmartScreen avisa que el `.exe` no tiene firma, elegí **Más información → Ejecutar de todas formas** (el código es abierto, podés compilarlo vos mismo).
-4. Abrí CS2 y jugá una partida de **Competitive**, **Premier** o **FACEIT**. Mientras RoundReel esté abierto, graba solo: inicia OBS con su perfil dedicado y lo cierra al terminar la partida.
-5. Al terminar aparecen los clips en la ventana. Seleccioná uno y:
+4. Abrí CS2 y jugá una partida de **Competitive**, **Premier**, **FACEIT** o **Wingman (2v2)**. Mientras RoundReel esté abierto, graba solo: inicia OBS con su perfil dedicado y lo cierra al terminar la partida. Los servidores comunitarios, mapas workshop, Deathmatch, Casual, Arms Race, Gun Game, etc. se pueden activar con dos interruptores en Configuración.
+5. Los clips aparecen en la ventana **al terminar cada ronda** mientras seguís jugando (la ronda final se agrega cuando termina la partida). Seleccioná uno (o varios: **Shift+clic** para un rango, **Ctrl+clic** para alternar) y:
    - **Reproducir** o doble clic: elegí audio (juego / micrófono / mezcla / + música) y formato (Vertical 9:16 o PC 16:9).
+   - **Eliminar**: apretá **Supr** para borrar los clips seleccionados, hacé clic derecho sobre un clip para eliminarlo, o usá el botón Eliminar (siempre pide confirmación).
    - **✂️ Acortar a highlights**: deja solo los segundos alrededor de cada kill, con el audio continuo entre cortes.
    - **Subir a TikTok**: abrí **TikTok Studio (PC)** para publicar desde la PC sin configurar APIs (copia el título y te muestra el archivo para arrastrarlo), o conectá la API si querés publicación directa.
    - **Subir a Instagram**: publicación directa vía API (opcional, ver [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
    - **YouTube Shorts**: subida directa vía YouTube Data API v3 (opcional, ver [`docs/PUBLICAR.es.md`](docs/PUBLICAR.es.md)). Los clips verticales 9:16 son los ideales.
-   - El engranaje ⚙️ configura el **idioma**, el **micrófono** que se usa para tu voz en los clips (por defecto, el micrófono predeterminado de Windows; si OBS está abierto, cerrá OBS y reabrí RoundReel para aplicar el cambio), la **captura de video** (Game Capture / Captura de ventana / Captura de pantalla) y el límite de espacio de la carpeta de clips (se borran los más viejos automáticamente).
+   - El engranaje ⚙️ configura el **idioma**, el **micrófono** que se usa para tu voz en los clips (por defecto, el micrófono predeterminado de Windows; si OBS está abierto, cerrá OBS y reabrí RoundReel para aplicar el cambio), la **captura de video** (Game Capture / Captura de ventana / Captura de pantalla), la **resolución de los clips** (1080p / 720p / 480p), los modos de grabación (**Servidores comunitarios**, **Mapas workshop, Deathmatch, etc.**), **Renderizar clips mientras CS2 está abierto** (desactivado por defecto para cuidar los FPS), el botón **Abrir carpeta de clips** y el límite de espacio de la carpeta de clips (se borran los más viejos automáticamente).
 
 ### Idioma
 
@@ -77,17 +78,19 @@ El `.exe` es portable (un solo archivo). Por defecto:
 - **Los clips salen negros**: falló la Game Capture de OBS (común en pantalla completa exclusiva, CS2 como administrador o algunos drivers). Abrí **Configuración (⚙️) → Captura de video**, elegí **Captura de ventana** o **Captura de pantalla**, cerrá OBS y reabrí RoundReel. Además RoundReel detecta una grabación totalmente negra y cambia automáticamente a Captura de pantalla para la próxima partida.
 - **OBS se cierra/reinicia después de cada ronda**: corregido en v0.3.0 — CS2 a veces manda payloads GSI sin estadísticas del jugador y RoundReel terminaba la sesión. Ahora la sesión sigue viva; si tenés una versión anterior, actualizá desde el aviso de actualización o la página de releases.
 - **No se puede escribir la config GSI**: si tu carpeta de Steam está en `Program Files`, puede requerir permisos de administrador una sola vez; ejecutá RoundReel como administrador la primera vez o copiá el `.cfg` manualmente (el log indica la ruta exacta).
-- **No reproduce un clip**: si CS2 está abierto, RoundReel no renderiza en ese momento para no bajarte los FPS; cerralo o esperá a terminar la partida.
+- **No toma el micrófono**: corregido en v0.4.0 — la mezcla por defecto "Juego + Micrófono" descartaba el micrófono por un bug del filtro de ducking; ahora se mezclan las dos pistas de verdad. Revisá también Configuración (⚙️) → **Micrófono para los clips** → elegí tu dispositivo → Guardar (si OBS está abierto, cerralo y reabrí RoundReel). Y verificá el botón físico de mute del headset y el nivel de entrada en Windows.
+- **No reproduce o no renderiza un clip**: si CS2 está abierto, RoundReel pausa el render para no bajarte los FPS; cerralo, esperá a que termine la partida o activá **Configuración (⚙️) → Renderizar clips mientras CS2 está abierto**.
 - **Log completo**: `%LOCALAPPDATA%\RoundReel\data\logs\clipper.log`.
 
 ---
 
 ## Qué hace
 
-- Grabación automática solo en partidas válidas (Competitive / Premier / FACEIT en mapas reales); Deathmatch, 1v1, workshop y práctica no se graban.
+- Grabación automática en partidas válidas (Competitive / Premier / FACEIT / Wingman 2v2 en mapas reales); interruptores opcionales en Configuración para servidores comunitarios y para mapas workshop, Deathmatch, Casual, Arms Race, Gun Game, etc.
 - Detecta kills con GSI (incluye headshots, armas, rondas, humo, flashes, vida) y arma un clip por ronda con todas las kills.
-- Audio del juego y del micrófono por separado, con mezcla, ducking automático y opción de música.
-- Renderizado bajo demanda con GPU (AMD AMF / NVIDIA NVENC / Intel QSV) y fallback a CPU (`libx264`), 1080×1920 vertical o 1280×720 horizontal, `+faststart`.
+- Audio del juego y del micrófono por separado, mezcla real con ducking automático y opción de música.
+- Selección múltiple de clips (Shift+clic, Ctrl+clic) y borrado con Supr o clic derecho (con confirmación).
+- Renderizado bajo demanda con GPU (AMD AMF / NVIDIA NVENC / Intel QSV) y fallback a CPU (`libx264`), resolución seleccionable 1080p / 720p / 480p en vertical u horizontal, `+faststart`; opción de renderizar en partida mientras CS2 está abierto.
 - Títulos con contexto real del clip: generador local en español rioplatense estilo clickbaiter + opción de IA (OpenCode Go u otro endpoint compatible con OpenAI).
 - Recorte a highlights por kill con audio continuo entre segmentos.
 - Cuota de almacenamiento configurable y retención de grabaciones.

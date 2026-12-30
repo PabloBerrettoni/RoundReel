@@ -18,7 +18,7 @@ import webbrowser
 from pathlib import Path
 
 from . import APP_NAME, __version__
-from .config import Config
+from .config import Config, media_path
 from .i18n import t
 from .dashboard import Dashboard
 from .engine import Engine
@@ -129,6 +129,7 @@ class Cs2ClipsApp:
         self.worker.start()
         self.worker.enqueue({"type": "quota"})
         self.engine.start()
+        self._enqueue_unprocessed_sessions()
         gsi_cfg = cfg.section("gsi")
         self.gsi = GsiServer(str(gsi_cfg.get("host", "127.0.0.1")), int(gsi_cfg.get("port", 32123)),
                              str(gsi_cfg.get("token", "") or ""), self.engine.on_gsi)
@@ -140,6 +141,31 @@ class Cs2ClipsApp:
             pass
         log.info("%s %s started (pid %s)", APP_NAME, __version__, os.getpid())
         return True
+
+    def _enqueue_unprocessed_sessions(self) -> None:
+        """Process recordings left unprocessed by a crash, kill or mid-match app restart."""
+        if self.worker is None or self.library is None:
+            return
+        sdir = Path(self.cfg.data_dir) / "sessions"
+        if not sdir.is_dir():
+            return
+        for f in sorted(sdir.glob("*.json")):
+            try:
+                meta = read_json(f, None)
+                if not isinstance(meta, dict):
+                    continue
+                if meta.get("status") not in ("recorded", "interrupted"):
+                    continue
+                rec = meta.get("recording")
+                if not rec or not media_path(self.cfg, str(rec)).exists():
+                    continue
+                sid = str(meta.get("id") or "")
+                if not sid:
+                    continue
+                log.info("Recovering unprocessed session %s (status=%s)", sid, meta.get("status"))
+                self.worker.enqueue({"type": "process_session", "session_id": sid})
+            except Exception as e:
+                log.debug("Could not inspect session file %s: %s", f, e)
 
     # ------------------------------------------------------------------ #
     def _on_app_closed(self) -> None:

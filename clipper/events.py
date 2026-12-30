@@ -3,8 +3,11 @@
 Pure logic (no I/O) so it can be unit-tested with synthetic payloads.
 
 Game mode / map gating:
-  * Only maps whose GSI `map.mode` is in capture.clip_modes (Competitive, Premier, FACEIT...)
-    and whose `map.name` passes the map filters are considered "clippable".
+  * Official match modes (Competitive, Premier, FACEIT, Wingman 2v2) on real maps are
+    always clippable.
+  * capture.record_extra enables workshop/custom maps and arcade modes (Deathmatch,
+    Casual, Arms Race, Gun Game, etc.).
+  * capture.record_community enables community-server/custom modes reported by GSI.
   * Kills are only counted while the match is actually live (never warmup / freeze time / halftime).
 """
 from __future__ import annotations
@@ -13,17 +16,28 @@ import re
 import time
 from typing import Any
 
-# --------------------------------------------------------------------------- #
-# Map / mode gate
-# --------------------------------------------------------------------------- #
-def is_clippable_map(map_name: str | None, mode: str | None, capture_cfg: dict) -> bool:
-    """True only for real matches on real maps (Competitive / Premier / FACEIT)."""
-    if not map_name or not mode:
-        return False
-    modes = {str(m).lower() for m in (capture_cfg.get("clip_modes") or [])}
-    if str(mode).lower() not in modes:
-        return False
+# GSI mode aliases / values used by CS2.
+MODE_ALIASES = {
+    "wingman": "scrimcomp2v2",
+    "comp": "competitive",
+}
+# Non-match / arcade modes covered by the "Workshop maps, Deathmatch, etc." toggle.
+EXTRA_MODES = {
+    "casual", "deathmatch", "teamdeathmatch", "gungameprogressive", "gungametrbomb",
+    "gungame", "armsrace", "arms_race", "training", "survival", "cooperative",
+    "skirmish", "demolition",
+}
+
+
+def _norm_mode(mode: str | None) -> str:
+    m = str(mode or "").strip().lower()
+    return MODE_ALIASES.get(m, m)
+
+
+def _standard_map(map_name: str, capture_cfg: dict) -> bool:
     name = str(map_name).strip().lower()
+    if name.startswith("workshop/") or name.startswith("workshop\\"):
+        return False
     for pat in capture_cfg.get("exclude_map_patterns") or []:
         try:
             if re.search(pat, name):
@@ -34,6 +48,29 @@ def is_clippable_map(map_name: str | None, mode: str | None, capture_cfg: dict) 
     if prefixes and not any(name.startswith(p) for p in prefixes):
         return False
     return True
+
+
+# --------------------------------------------------------------------------- #
+# Map / mode gate
+# --------------------------------------------------------------------------- #
+def is_clippable_map(map_name: str | None, mode: str | None, capture_cfg: dict) -> bool:
+    """True when this map/mode combination should produce clips under capture_cfg."""
+    if not map_name or not mode:
+        return False
+    modes = {_norm_mode(m) for m in (capture_cfg.get("clip_modes") or [])}
+    # Official Wingman (2v2) is always recorded, even with an older config.toml that
+    # still lists only competitive/premier/faceit.
+    modes.add("scrimcomp2v2")
+    m = _norm_mode(mode)
+    record_extra = bool(capture_cfg.get("record_extra", False))
+    record_community = bool(capture_cfg.get("record_community", False))
+    if m in modes:
+        # Official modes: real maps always; workshop/custom maps only with the extra toggle.
+        return _standard_map(map_name, capture_cfg) or record_extra
+    if m in EXTRA_MODES:
+        return record_extra
+    # Any other mode reported by CS2 = community/custom server mode.
+    return record_community
 
 
 # --------------------------------------------------------------------------- #

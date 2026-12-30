@@ -70,9 +70,14 @@ DEFAULTS: dict[str, Any] = {
         "game_exe": "cs2.exe",
         # Optional override for ...\Counter-Strike Global Offensive\game\csgo (auto-detected if empty)
         "cs2_dir": "",
-        # Modes that get recorded/clipped. Competitive + Premier + FACEIT (FACEIT runs competitive).
-        # Wingman (scrimcomp2v2), deathmatch, casual, arms race, custom/workshop are intentionally absent.
-        "clip_modes": ["competitive", "premier", "faceit"],
+        # Modes that always get recorded/clipped: Competitive, Premier, FACEIT and Wingman (2v2).
+        # (Wingman's GSI mode is "scrimcomp2v2"; "wingman" is accepted as an alias.)
+        "clip_modes": ["competitive", "premier", "faceit", "scrimcomp2v2"],
+        # Optional recording categories (Settings toggles). Default off to keep clips focused.
+        # record_community: custom/community server modes (mode not in the official list).
+        "record_community": False,
+        # record_extra: workshop/custom maps and arcade modes (Deathmatch, Casual, Arms Race, etc.).
+        "record_extra": False,
         # Only real defuse/hostage maps. Workshop maps usually show up as "workshop/..." and are blocked below.
         "clip_map_prefixes": ["de_", "cs_"],
         "exclude_map_patterns": [
@@ -112,11 +117,15 @@ DEFAULTS: dict[str, Any] = {
         "auto_render_min_kills": 2,
         "video_mode": "vertical",
         "fps": 60,
-        # Vertical stays 1080x1920: TikTok transcode gives 1080p uploads a much better bitrate.
+        # Output resolution preset for rendered clips: "1080p", "720p" or "480p".
+        "resolution": "1080p",
+        # Allow rendering clips with ffmpeg while CS2 is running (can lower in-game FPS).
+        "render_in_game": False,
+        # Legacy explicit sizes (used only if a config dict has no "resolution" key).
         "vertical_width": 1080,
         "vertical_height": 1920,
-        "horizontal_width": 1280,
-        "horizontal_height": 720,
+        "horizontal_width": 1920,
+        "horizontal_height": 1080,
         "x264_preset": "veryfast",
         "x264_crf": 20,
         # Preferred ffmpeg video encoder ("h264_amf" = AMD GPU, "h264_nvenc", "h264_qsv", "libx264").

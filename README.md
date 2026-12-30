@@ -2,7 +2,7 @@
 
 **Your best Counter-Strike 2 moments, turned into ready-to-post clips.**
 
-RoundReel automatically records your CS2 matches (Competitive, Premier and FACEIT), detects your kills through Game State Integration, cuts the highlights, renders them in 9:16 (1080×1920) or 16:9, and helps you publish them to TikTok and Instagram.
+RoundReel automatically records your CS2 matches (Competitive, Premier, FACEIT and Wingman 2v2), detects your kills through Game State Integration, cuts the highlights, renders them in 9:16 or 16:9 (1080p, 720p or 480p), and helps you publish them to TikTok, Instagram and YouTube Shorts.
 
 > **It never runs on its own.** RoundReel does not start with Windows or hook CS2's launch. Open it when you want to use it; it records while open.
 
@@ -23,14 +23,15 @@ RoundReel automatically records your CS2 matches (Competitive, Premier and FACEI
    - Creates its own OBS profile/scene (`RoundReel`) and enables the WebSocket server while OBS is closed. Your personal OBS profiles/scenes are untouched.
    - Installs the Game State Integration config into CS2's `cfg` folder (`gamestate_integration_roundreel.cfg`).
    - If Windows SmartScreen warns that the `.exe` is unsigned, choose **More info → Run anyway** (the code is open source; you can build it yourself).
-4. Open CS2 and play a **Competitive**, **Premier** or **FACEIT** match. While RoundReel is open it records automatically (launches OBS with its dedicated profile and closes it when the match ends).
-5. When the match ends, clips appear in the app. Select one and:
+4. Open CS2 and play a **Competitive**, **Premier**, **FACEIT** or **Wingman (2v2)** match. While RoundReel is open it records automatically (launches OBS with its dedicated profile and closes it when the match ends). Community servers, workshop maps, Deathmatch, Casual, Arms Race, Gun Game, etc. can be enabled with two toggles in Settings.
+5. Clips appear in the app **after each completed round** while you keep playing (the final round is added when the match ends). Select one (or several: **Shift+click** for a range, **Ctrl+click** to toggle) and:
    - **Play** or double-click: choose audio (game / microphone / mix / + music) and format (Vertical 9:16 or PC 16:9).
+   - **Delete**: press **Supr (Delete)** to remove the selected clips, right-click a clip to delete it, or use the Delete button (confirmation required).
    - **✂️ Cut to highlights**: keeps only the seconds around each kill, with continuous audio across cuts.
    - **Upload to TikTok**: use **Open TikTok Studio (PC)** to publish from your PC with no API setup (it copies the title and shows the clip in Explorer to drag in), or connect the API for direct posting.
    - **Upload to Instagram**: direct Reels publishing via the optional Instagram Graph API (see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
    - **YouTube Shorts**: direct upload via YouTube Data API v3 (optional, see [`docs/PUBLICAR.md`](docs/PUBLICAR.md)). Vertical 9:16 clips work best.
-   - The ⚙️ gear opens Settings: language, microphone selection, **Video capture** (Game Capture, Window Capture or Display Capture), **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
+   - The ⚙️ gear opens Settings: language, microphone selection, **Video capture** (Game Capture, Window Capture or Display Capture), **Clip resolution** (1080p / 720p / 480p), recording toggles (**Community servers**, **Workshop maps, Deathmatch, etc.**), **Render clips while CS2 is running** (off by default to protect FPS), **Open clips folder** button and the storage limit for clips (oldest clips are deleted automatically when over the limit).
 
 ### Update notification
 
@@ -40,7 +41,7 @@ At startup RoundReel checks GitHub Releases once (cached server-side). If a newe
 
 If you are using a desktop AI agent (OpenCode, Claude Code, Cursor, Codex, etc.) to configure or drive RoundReel, point it to [`AGENTS.md`](AGENTS.md). It documents the local HTTP API, credential setup flows, config paths, safe limits and clip/publish workflows. A remote chat assistant without local shell/browser access cannot operate the app.
 
-RoundReel also exposes a **local MCP server** at `http://127.0.0.1:8765/mcp` (Streamable HTTP, stateless, no extra process/thread, lazy-loaded) for AI clients that support MCP: `get_status`, `list_clips`, `render_clip`, `toggle_highlight`, `set_caption`, `generate_title`, `publish_clip`, `open_tiktok_studio`, `get_settings`, `update_settings`, `configure_ai`. Heavy tools refuse to run while CS2 is active, so gameplay is not affected.
+RoundReel also exposes a **local MCP server** at `http://127.0.0.1:8765/mcp` (Streamable HTTP, stateless, no extra process/thread, lazy-loaded) for AI clients that support MCP: `get_status`, `list_clips`, `render_clip`, `toggle_highlight`, `set_caption`, `generate_title`, `publish_clip`, `open_tiktok_studio`, `get_settings`, `update_settings`, `configure_ai`. Heavy tools refuse to run while CS2 is active unless **Render clips while CS2 is running** is enabled, so gameplay is not affected by default.
 
 ### Language
 
@@ -84,19 +85,20 @@ The `.exe` is portable (a single file). Defaults:
 - **No game data / not recording**: restart CS2 after the first RoundReel run (CS2 reads the GSI config at startup). Check that `gamestate_integration_roundreel.cfg` exists in `...\Counter-Strike Global Offensive\game\csgo\cfg\`. RoundReel searches Steam libraries (registry, `libraryfolders.vdf`, `appmanifest_730.acf`, fixed drives and the running `cs2.exe` path); if your CS2 is somewhere else, set `[capture] cs2_dir = "..."` in `config.toml`.
 - **Clips come out black**: OBS Game Capture failed to capture the game (common with fullscreen-exclusive, elevated CS2 or some GPU/driver combos). Open **Settings (⚙️) → Video capture** and choose **Window Capture** or **Display Capture**, close OBS and reopen RoundReel. RoundReel also detects a completely black recording and automatically switches to Display Capture for the next match.
 - **OBS keeps closing/restarting after each round**: fixed in v0.3.0 — CS2 sometimes sends GSI payloads without player stats and RoundReel was ending the session. Now the session stays alive; update via the update chip/release page if you use an older version.
-- **Microphone not captured**: open Settings (⚙️) → **Microphone for clips** → choose your device → Save. If OBS is open, close OBS and reopen RoundReel to apply it. Also check the headset's physical mute button and Windows input level.
+- **Microphone not captured**: fixed in v0.4.0 — the default "Game + Microphone" mix was dropping the mic because of a ducking filter bug; now both tracks are really mixed. Check Settings (⚙️) → **Microphone for clips** → choose your device → Save (close OBS and reopen RoundReel if OBS is open). Also check the headset's physical mute button and Windows input level.
 - **Could not write the GSI config**: if Steam is under `Program Files`, run RoundReel as administrator once or copy the `.cfg` manually (the log shows the exact path).
-- **Clip won't play**: if CS2 is running, RoundReel pauses rendering so it doesn't hurt your FPS; close CS2 or wait for the match to end.
+- **Clip won't play / render**: if CS2 is running, RoundReel pauses rendering so it doesn't hurt your FPS; close CS2, wait for the match to end, or enable **Settings (⚙️) → Render clips while CS2 is running**.
 - **Full log**: `%LOCALAPPDATA%\RoundReel\data\logs\clipper.log`.
 
 ---
 
 ## Features
 
-- Automatic recording only for valid matches (Competitive / Premier / FACEIT on real maps); Deathmatch, 1v1, workshop and practice are never recorded.
+- Automatic recording for valid matches (Competitive / Premier / FACEIT / Wingman 2v2 on real maps); optional Settings toggles for community servers and for workshop maps, Deathmatch, Casual, Arms Race, Gun Game, etc.
 - Kill detection via GSI (headshots, weapons, rounds, smoke, flashes, health) with one clip per round containing all its kills.
-- Separate game and microphone audio tracks, mix with automatic ducking, optional background music.
-- On-demand rendering with GPU encoders (AMD AMF / NVIDIA NVENC / Intel QSV) and CPU fallback (`libx264`), 1080×1920 vertical or 1280×720 horizontal, `+faststart`.
+- Separate game and microphone audio tracks, real mix with automatic ducking, optional background music.
+- Multi-select clips (Shift+click, Ctrl+click), delete with Supr or right-click (with confirmation).
+- On-demand rendering with GPU encoders (AMD AMF / NVIDIA NVENC / Intel QSV) and CPU fallback (`libx264`), selectable 1080p / 720p / 480p in vertical or horizontal, `+faststart`; optional in-game rendering while CS2 is open.
 - Highlight cut per kill with continuous audio between segments.
 - Clip-aware titles: built-in clickbaiter generator (English or Argentinian Spanish) plus optional OpenAI-compatible AI.
 - Configurable clip storage quota and recording retention.

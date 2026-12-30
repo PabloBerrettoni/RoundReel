@@ -70,8 +70,30 @@ class GateTests(unittest.TestCase):
         self.assertTrue(is_clippable_map("de_inferno", "premier", CAPTURE))
         self.assertTrue(is_clippable_map("de_nuke", "faceit", CAPTURE))
         self.assertTrue(is_clippable_map("cs_office", "competitive", CAPTURE))
-        for mode in ("deathmatch", "casual", "scrimcomp2v2", "wingman", "gungameprogressive", "custom", ""):
+        # Wingman (2v2) on official servers is recorded by default.
+        self.assertTrue(is_clippable_map("de_inferno", "scrimcomp2v2", CAPTURE))
+        self.assertTrue(is_clippable_map("de_inferno", "wingman", CAPTURE))
+        # Wingman stays enabled even with an older config that only lists competitive/premier/faceit.
+        old_cfg = {**CAPTURE, "clip_modes": ["competitive", "premier", "faceit"]}
+        self.assertTrue(is_clippable_map("de_inferno", "scrimcomp2v2", old_cfg))
+        for mode in ("deathmatch", "casual", "gungameprogressive", "custom", ""):
             self.assertFalse(is_clippable_map("de_mirage", mode, CAPTURE), mode)
+
+    def test_extra_and_community_toggles(self):
+        extra = {**CAPTURE, "record_extra": True}
+        self.assertTrue(is_clippable_map("de_mirage", "deathmatch", extra))
+        self.assertTrue(is_clippable_map("de_mirage", "casual", extra))
+        self.assertTrue(is_clippable_map("de_mirage", "gungameprogressive", extra))
+        self.assertTrue(is_clippable_map("workshop/3070244468", "competitive", extra))
+        self.assertTrue(is_clippable_map("aim_botz", "competitive", extra))
+        self.assertFalse(is_clippable_map("de_mirage", "custom", extra))
+        community = {**CAPTURE, "record_community": True}
+        self.assertTrue(is_clippable_map("de_mirage", "custom", community))
+        self.assertTrue(is_clippable_map("retakes_office", "retakes", community))
+        self.assertFalse(is_clippable_map("workshop/3070244468", "competitive", community))
+        self.assertFalse(is_clippable_map("de_mirage", "deathmatch", community))
+        both = {**CAPTURE, "record_extra": True, "record_community": True}
+        self.assertTrue(is_clippable_map("workshop/123/aim_map", "custom", both))
 
     def test_maps(self):
         for name in ("workshop/3070244468", "am_redline", "aim_botz", "awp_lego_2", "1v1_mid", "training_aim", "de_mirage_practice", "fy_pool_day"):
@@ -352,6 +374,22 @@ class TrackerTests(unittest.TestCase):
         ev = self.feed(mode="premier", map_name="de_anubis", phase="live", round_num=1, kills=0)
         self.assertTrue(self.tr.clippable)
         self.assertIn("match_start", self.types(ev))
+
+    def test_wingman_2v2_is_clippable(self):
+        ev = self.feed(mode="scrimcomp2v2", map_name="de_inferno", phase="live", round_num=1, kills=0)
+        self.assertTrue(self.tr.clippable)
+        self.assertIn("match_start", self.types(ev))
+
+    def test_toggle_capture_categories_live(self):
+        self.feed(map_name="workshop/3070244468", mode="competitive", phase="live", round_num=1, kills=0)
+        self.assertFalse(self.tr.clippable)
+        self.tr.capture_cfg = {**self.tr.capture_cfg, "record_extra": True}
+        ev = self.feed(map_name="workshop/3070244468", mode="competitive", phase="live", round_num=1, kills=0)
+        self.assertTrue(self.tr.clippable)
+        self.assertIn("match_start", self.types(ev))
+        self.tr.capture_cfg = {**self.tr.capture_cfg, "record_community": True}
+        ev = self.feed(map_name="de_mirage", mode="custom", phase="live", round_num=1, kills=0)
+        self.assertTrue(self.tr.clippable)
 
 
 class RoundClipIntegrationTest(unittest.TestCase):

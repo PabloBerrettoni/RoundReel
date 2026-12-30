@@ -2,7 +2,8 @@
 
 The engine only runs while the desktop app is open. It does NOT touch CS2 itself:
 CS2 pushes GSI payloads to our localhost listener; when an eligible match
-(Competitive / Premier / FACEIT on a real map) starts, the engine launches OBS with the
+(Competitive / Premier / FACEIT / Wingman 2v2, or optional community/extra modes, on real maps)
+starts, the engine launches OBS with the
 dedicated profile, records the match, and stops when it ends.
 """
 from __future__ import annotations
@@ -75,6 +76,7 @@ class Engine:
         self._next_start_after = 0.0
         self._last_housekeeping = 0.0
         self._last_gsi_retry = 0.0
+        self._last_live_clips_at = 0.0
         self._gsi_warned = False
         self.gsi_error: str | None = None
         self.gsi_install_pending = False
@@ -184,6 +186,9 @@ class Engine:
     def tick(self, now: float) -> None:
         cap = self.cfg.section("capture")
         always = bool(cap.get("always_record", False))
+        with self.lock:
+            # Pick up capture toggles changed live from Settings (Wingman/community/extra maps).
+            self.tracker.capture_cfg = cap
         self.cs2_running = is_process_running(str(cap.get("game_exe", "cs2.exe")))
         if self.gsi_install_pending and self.cs2_running and (now - self._last_gsi_retry) > 30.0:
             self._last_gsi_retry = now
@@ -251,6 +256,29 @@ class Engine:
                 reason = "obs_disconnected"
             if reason is not None:
                 self._end_session(reason, now)
+
+        # Live clip cards: let the worker create clips for completed rounds while recording
+        # continues. Cheap (no encoding) and throttled; thumbnails + state polling show them.
+        if self.worker is not None and now - self._last_live_clips_at >= 1.0:
+            with self.lock:
+                live_sess = dict(self.session) if self.session else None
+                live_events = list(self.session_events)
+            if (live_sess and live_sess.get("status") == "recording"
+                    and live_sess.get("recording") and live_sess.get("rec_started_at")
+                    and any(e.get("type") == "kill" for e in live_events)
+                    and self.worker.pending() < 3):
+                self._last_live_clips_at = now
+                rec_started = float(live_sess["rec_started_at"])
+                try:
+                    self.worker.enqueue({
+                        "type": "live_clips", "session_id": live_sess["id"],
+                        "recording": live_sess["recording"], "rec_started_at": rec_started,
+                        "rec_now": max(0.0, now - rec_started),
+                        "map": live_sess.get("map"), "mode": live_sess.get("mode"),
+                        "events": live_events,
+                    })
+                except Exception:
+                    log.exception("Could not enqueue live clips job")
 
         if now - self._last_housekeeping > 120.0:
             self._last_housekeeping = now

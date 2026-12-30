@@ -19,12 +19,18 @@ log_level = "INFO"
 
 [capture]
 enabled = true
-# false = record only eligible matches (Competitive / Premier / FACEIT on real maps, incl. warmup).
+# false = record only eligible matches (Competitive / Premier / FACEIT / Wingman 2v2 on real maps, incl. warmup).
 always_record = false
 game_exe = "cs2.exe"
 # Optional override for ...\Counter-Strike Global Offensive\game\csgo (auto-detected if empty)
 cs2_dir = ""
-clip_modes = ["competitive", "premier", "faceit"]
+# Official modes always recorded. Wingman (2v2) reports GSI mode "scrimcomp2v2".
+clip_modes = ["competitive", "premier", "faceit", "scrimcomp2v2"]
+# Settings toggles (off by default):
+# record_community = true records community/custom server modes (custom, retakes, etc.).
+# record_extra = true records workshop/custom maps and arcade modes (Deathmatch, Casual, Arms Race, Gun Game...).
+record_community = false
+record_extra = false
 clip_map_prefixes = ["de_", "cs_"]
 exclude_map_patterns = [
   "workshop", "^am_", "^aim_", "^awp_", "^1v1", "^duel", "^training", "^recoil", "^practice", "_practice",
@@ -65,11 +71,16 @@ min_kills = 1
 auto_render_min_kills = 2
 video_mode = "vertical"
 fps = 60
-# Vertical 1080x1920 so TikTok re-encodes at a reasonable bitrate; horizontal 720p.
+# Rendered clip resolution preset: "1080p", "720p" or "480p".
+# Vertical 1080p = 1080x1920, horizontal 1080p = 1920x1080 (720p and 480p scale accordingly).
+resolution = "1080p"
+# Allow rendering clips with ffmpeg while CS2 is running (can lower FPS; off by default).
+render_in_game = false
+# Legacy explicit sizes (only used by very old configs without "resolution").
 vertical_width = 1080
 vertical_height = 1920
-horizontal_width = 1280
-horizontal_height = 720
+horizontal_width = 1920
+horizontal_height = 1080
 # Preferred video encoder ("h264_amf" AMD, "h264_nvenc" NVIDIA, "h264_qsv" Intel, "libx264" CPU).
 # If it fails, render_variant automatically retries with encoder_fallback.
 encoder = "h264_amf"

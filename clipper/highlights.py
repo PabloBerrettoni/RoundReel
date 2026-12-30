@@ -39,20 +39,32 @@ def _most_common_weapon(kills: list[dict]) -> str:
 # Safety limit: with capture.always_record=true a single recording can span several matches, and the
 # same round number can repeat much later. A real CS2 round never lasts this long.
 ROUND_MAX_GAP = 200.0
+# Modes that actually have rounds. Other recorded modes (Deathmatch, Gun Game, community/custom
+# modes, etc.) use time-gap grouping so a whole deathmatch doesn't become one giant clip.
+ROUND_MODES = {
+    "competitive", "premier", "faceit", "scrimcomp2v2", "wingman",
+    "casual", "gungametrbomb", "demolition",
+}
+
+
+def is_round_mode(mode) -> bool:
+    m = str(mode or "").strip().lower()
+    return m in ROUND_MODES or m == "comp"
 
 
 def group_kills(kills: list[dict], merge_gap: float = 10.0,
                 round_gap_limit: float = ROUND_MAX_GAP) -> list[list[dict]]:
     """ONE clip per round (at most): every kill of the same round belongs to the same group,
     no matter how many seconds apart they happened (e.g. 2 kills, a 12 s gap, 2 more kills = one 4K).
-    Kills without a round number fall back to time-gap grouping."""
+    Kills without a round number, or from non-round modes, fall back to time-gap grouping."""
     groups: list[list[dict]] = []
     for ev in sorted(kills, key=lambda e: e["t"]):
         if groups:
             last = groups[-1][-1]
             gap = ev["t"] - last["t"]
             r_now, r_prev = ev.get("round"), last.get("round")
-            if r_now is not None and r_prev is not None:
+            round_based = is_round_mode(ev.get("mode")) and is_round_mode(last.get("mode"))
+            if round_based and r_now is not None and r_prev is not None:
                 same = (r_now == r_prev) and gap <= round_gap_limit
             else:
                 same = gap <= merge_gap

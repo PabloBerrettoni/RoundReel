@@ -18,7 +18,7 @@ from . import APP_NAME, __version__, obs_config
 from .ai_titles import _resolve_api_key, generate_title
 from .config import PROJECT_DIR, media_path
 from .i18n import get_language, messages as i18n_messages, normalize_lang, set_language, t
-from .media import highlight_segments, output_dims
+from .media import RESOLUTIONS, highlight_segments, normalize_resolution, output_dims
 from .quota import clips_dir_bytes
 from .tiktok_pc import open_tiktok_studio
 from .uploads.base import UploadError
@@ -30,6 +30,35 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 VALID_FORMATS = ("vertical", "horizontal")
 VALID_AUDIO = ("game", "mic", "mix", "mix_music")
+
+
+def _as_bool(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return False
+
+
+def _render_blocked(cfg) -> bool:
+    """Rendering is blocked while CS2 runs unless clips.render_in_game is enabled."""
+    if _as_bool(cfg.get("clips.render_in_game", False)):
+        return False
+    return is_process_running(str(cfg.get("capture.game_exe", "cs2.exe")))
+
+
+def _fresh_variant_path(cfg, clip: dict, fmt: str, audio: str):
+    """Absolute path of an up-to-date cached variant, or None if it must be rendered."""
+    var = (clip.get("variants") or {}).get(f"{fmt}:{audio}")
+    if not var:
+        return None
+    p = media_path(cfg, var.get("file", ""))
+    ew, eh, _ = output_dims(cfg.section("clips"), fmt)
+    fresh = (var.get("width") == ew and var.get("height") == eh
+             and bool(var.get("highlight_cut")) == bool(clip.get("highlight_cut")))
+    return p if (p.exists() and fresh) else None
 
 YOUTUBE_CALLBACK_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -199,6 +228,10 @@ class Dashboard:
             "version": __version__,
             "language": get_language(),
             "capture_mode": obs_config.normalize_capture_mode(self.cfg.get("obs.capture_mode", "game")),
+            "resolution": normalize_resolution(self.cfg.get("clips.resolution", "1080p")),
+            "render_in_game": _as_bool(self.cfg.get("clips.render_in_game", False)),
+            "record_community": _as_bool(self.cfg.get("capture.record_community", False)),
+            "record_extra": _as_bool(self.cfg.get("capture.record_extra", False)),
             "now": time.time(),
             "engine": self.engine.get_status(),
             "platforms": self.platform_cache.get(force=force_platforms),
@@ -481,10 +514,15 @@ class ApiHandler(BaseHTTPRequestHandler):
                     mic = str(body.get("mic_device_id") or "").strip()
                     if mic != obs_config.MIC_DEFAULT and not obs_config._MIC_ENDPOINT_RE.match(mic):
                         return self._error(400, t("api.invalid_mic"))
-                    self.ctx.cfg.set_override("obs.mic_device_id", mic or obs_config.MIC_DEFAULT)
+                    old_mic = obs_config.resolve_mic_device_id(self.ctx.cfg)
+                    new_mic = mic or obs_config.MIC_DEFAULT
+                    self.ctx.cfg.set_override("obs.mic_device_id", new_mic)
                     resp["mic_id"] = obs_config.resolve_mic_device_id(self.ctx.cfg)
                     resp["mic_name"] = obs_config.mic_device_name(resp["mic_id"])
-                    if is_process_running("obs64.exe"):
+                    if new_mic == old_mic:
+                        resp["mic_applied"] = False
+                        resp["mic_changed"] = False
+                    elif is_process_running("obs64.exe"):
                         resp["mic_needs_obs_restart"] = True
                         resp["mic_applied"] = False
                     else:
@@ -503,9 +541,13 @@ class ApiHandler(BaseHTTPRequestHandler):
                     cap = str(body.get("capture_mode") or "").strip().lower()
                     if cap not in obs_config.CAPTURE_MODES:
                         return self._error(400, t("api.invalid_capture"))
+                    old_cap = obs_config.normalize_capture_mode(self.ctx.cfg.get("obs.capture_mode", "game"))
                     self.ctx.cfg.set_override("obs.capture_mode", cap)
                     resp["capture_mode"] = cap
-                    if is_process_running("obs64.exe"):
+                    if cap == old_cap:
+                        resp["capture_applied"] = False
+                        resp["capture_changed"] = False
+                    elif is_process_running("obs64.exe"):
                         resp["capture_needs_obs_restart"] = True
                         resp["capture_applied"] = False
                     else:
@@ -520,6 +562,24 @@ class ApiHandler(BaseHTTPRequestHandler):
                             log.warning("Could not apply capture mode: %s", e)
                             resp["capture_applied"] = False
                             resp["capture_error"] = str(e)
+                if "resolution" in body:
+                    res = str(body.get("resolution") or "").strip().lower()
+                    if res not in RESOLUTIONS:
+                        return self._error(400, t("api.invalid_resolution"))
+                    self.ctx.cfg.set_override("clips.resolution", res)
+                    resp["resolution"] = res
+                if "render_in_game" in body:
+                    val = _as_bool(body.get("render_in_game"))
+                    self.ctx.cfg.set_override("clips.render_in_game", val)
+                    resp["render_in_game"] = val
+                if "record_community" in body:
+                    val = _as_bool(body.get("record_community"))
+                    self.ctx.cfg.set_override("capture.record_community", val)
+                    resp["record_community"] = val
+                if "record_extra" in body:
+                    val = _as_bool(body.get("record_extra"))
+                    self.ctx.cfg.set_override("capture.record_extra", val)
+                    resp["record_extra"] = val
                 if "language" in body:
                     old_lang = get_language()
                     lang = normalize_lang(body.get("language"))
@@ -533,6 +593,16 @@ class ApiHandler(BaseHTTPRequestHandler):
                     resp["language_changed"] = (lang != old_lang)
                 resp["quota"] = self.ctx.quota_info()
                 return self._send_json(resp)
+            if path == "/api/clips/delete":
+                raw_ids = body.get("ids")
+                if not isinstance(raw_ids, list):
+                    return self._error(400, t("api.invalid_ids"))
+                ids: list[str] = []
+                for raw in raw_ids[:1000]:
+                    if isinstance(raw, str) and raw and raw not in ids:
+                        ids.append(raw)
+                deleted = [cid for cid in ids if self.ctx.worker.delete_clip(cid)]
+                return self._send_json({"ok": True, "deleted": deleted, "count": len(deleted)})
             m = re.match(r"^/api/clip/([^/]+)/(preview|caption|ai_title|upload|studio|highlight|delete)$", path)
             if not m:
                 return self._error(404, "not found")
@@ -819,23 +889,17 @@ class ApiHandler(BaseHTTPRequestHandler):
         fmt = body.get("format") if body.get("format") in VALID_FORMATS else (clip.get("format") or "vertical")
         audio = body.get("audio") if body.get("audio") in VALID_AUDIO else (clip.get("audio") or "mix")
         key = f"{fmt}:{audio}"
-        variants = clip.get("variants") or {}
-        var = variants.get(key)
-        if var:
-            p = media_path(self.ctx.cfg, var.get("file", ""))
-            ew, eh, _ = output_dims(self.ctx.cfg.section("clips"), fmt)
-            fresh = (var.get("width") == ew and var.get("height") == eh
-                     and bool(var.get("highlight_cut")) == bool(clip.get("highlight_cut")))
-            if p.exists() and fresh:
-                return self._send_json({"ok": True, "ready": True, "url": "/media/" + var["file"],
-                                        "key": key})
+        var = (clip.get("variants") or {}).get(key)
+        if _fresh_variant_path(self.ctx.cfg, clip, fmt, audio) is not None:
+            return self._send_json({"ok": True, "ready": True, "url": "/media/" + var["file"],
+                                    "key": key})
         if clip.get("render_state") == "error" and body.get("retry") is not True:
             return self._send_json({"ok": True, "ready": False, "key": key,
                                     "error": clip.get("render_error") or t("api.render_failed_default")})
         rec = clip.get("recording")
         if not rec or not media_path(self.ctx.cfg, rec).exists():
             return self._send_json({"ok": False, "error": t("api.recording_unavailable")})
-        if is_process_running(str(self.ctx.cfg.get("capture.game_exe", "cs2.exe"))):
+        if _render_blocked(self.ctx.cfg):
             return self._send_json({"ok": True, "ready": False, "key": key,
                                     "error": t("api.cs2_running_render_blocked")})
         self.ctx.worker.request_render(clip_id, fmt, audio)
@@ -906,6 +970,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         caption = str(body.get("caption") or "").strip()[:2200] or (clip.get("caption") or "")
         if not caption:
             return self._error(400, t("api.title_required_studio"))
+        if _fresh_variant_path(self.ctx.cfg, clip, fmt, audio) is None and _render_blocked(self.ctx.cfg):
+            return self._error(400, t("api.cs2_running_render_blocked"))
 
         def _mut(c: dict):
             c["caption"] = caption
@@ -914,15 +980,13 @@ class ApiHandler(BaseHTTPRequestHandler):
 
         self.ctx.library.mutate_clip(clip_id, _mut)
         clip = self.ctx.library.get_clip(clip_id) or clip
-        var = (clip.get("variants") or {}).get(f"{fmt}:{audio}")
-        if var:
-            video = media_path(self.ctx.cfg, var.get("file", ""))
-            if video.exists():
-                res = open_tiktok_studio(video, caption)
-                self.ctx.library.add_history(clip_id, "tiktok_studio", platform="tiktok",
-                                             file=str(video), clipboard=bool(res.get("clipboard")))
-                clip = self.ctx.library.get_clip(clip_id) or clip
-                return self._send_json({"ok": True, "opened": True, "clip": clip, **res})
+        video = _fresh_variant_path(self.ctx.cfg, clip, fmt, audio)
+        if video is not None:
+            res = open_tiktok_studio(video, caption)
+            self.ctx.library.add_history(clip_id, "tiktok_studio", platform="tiktok",
+                                         file=str(video), clipboard=bool(res.get("clipboard")))
+            clip = self.ctx.library.get_clip(clip_id) or clip
+            return self._send_json({"ok": True, "opened": True, "clip": clip, **res})
         # Variant not rendered yet: let the worker render it and then open TikTok Studio.
         self.ctx.worker.enqueue({"type": "studio", "clip_id": clip_id, "format": fmt,
                                  "audio": audio, "caption": caption})
@@ -940,6 +1004,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         caption = str(body.get("caption") or "").strip()[:2200] or (clip.get("caption") or "")
         if not caption:
             return self._error(400, t("api.title_required_publish"))
+        # Only block when the worker would have to render the variant while CS2 is running.
+        if _fresh_variant_path(self.ctx.cfg, clip, fmt, audio) is None and _render_blocked(self.ctx.cfg):
+            return self._error(400, t("api.cs2_running_render_blocked"))
 
         def _mut(c: dict):
             c["caption"] = caption

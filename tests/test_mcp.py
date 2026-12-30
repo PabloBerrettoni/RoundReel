@@ -25,6 +25,8 @@ class FakeCfg:
             d.mkdir(parents=True, exist_ok=True)
         self.values = {"obs.profile": "RoundReel", "obs.collection": "RoundReel",
                        "obs.mic_device_id": "default", "clips.max_total_gb": 50.0,
+                       "clips.resolution": "1080p", "clips.render_in_game": False,
+                       "capture.record_community": False, "capture.record_extra": False,
                        "capture.game_exe": "cs2.exe", "app.language": "en"}
 
     def get(self, key, default=None):
@@ -37,6 +39,7 @@ class FakeCfg:
     def section(self, name):
         if name == "clips":
             return {"highlight_pre": 2.5, "highlight_post": 2.0, "highlight_merge_gap": 0.6,
+                    "resolution": self.values.get("clips.resolution"),
                     "vertical_width": 1080, "vertical_height": 1920,
                     "horizontal_width": 1280, "horizontal_height": 720, "fps": 60}
         return {}
@@ -174,11 +177,19 @@ class McpTests(unittest.TestCase):
                                         "arguments": {"id": "clip1", "format": "vertical", "audio": "mix"}})
         self.assertTrue(r["result"]["isError"])
         self.assertEqual(self.ctx.worker.render_calls, [])
-        with patch("clipper.mcp_server.is_process_running", return_value=False):
+        # Enabling in-game rendering allows rendering while CS2 is open.
+        self.ctx.cfg.set_override("clips.render_in_game", True)
+        with patch("clipper.mcp_server.is_process_running", return_value=True):
             r = self.rpc("tools/call", {"name": "render_clip",
                                         "arguments": {"id": "clip1", "format": "vertical", "audio": "mix"}})
         self.assertFalse(r["result"]["isError"])
         self.assertEqual(len(self.ctx.worker.render_calls), 1)
+        self.ctx.cfg.set_override("clips.render_in_game", False)
+        with patch("clipper.mcp_server.is_process_running", return_value=False):
+            r = self.rpc("tools/call", {"name": "render_clip",
+                                        "arguments": {"id": "clip1", "format": "vertical", "audio": "mix"}})
+        self.assertFalse(r["result"]["isError"])
+        self.assertEqual(len(self.ctx.worker.render_calls), 2)
 
     def test_settings_tools(self):
         r = self.rpc("tools/call", {"name": "get_settings", "arguments": {}})
@@ -187,6 +198,19 @@ class McpTests(unittest.TestCase):
         r = self.rpc("tools/call", {"name": "update_settings", "arguments": {"language": "pt"}})
         self.assertFalse(r["result"]["isError"])
         self.assertEqual(self.ctx.cfg.overrides.get("app.language"), "pt")
+        r = self.rpc("tools/call", {"name": "update_settings", "arguments": {
+            "resolution": "720p", "render_in_game": True,
+            "record_community": True, "record_extra": True}})
+        self.assertFalse(r["result"]["isError"])
+        self.assertEqual(self.ctx.cfg.overrides.get("clips.resolution"), "720p")
+        self.assertEqual(self.ctx.cfg.overrides.get("clips.render_in_game"), True)
+        self.assertEqual(self.ctx.cfg.overrides.get("capture.record_community"), True)
+        self.assertEqual(self.ctx.cfg.overrides.get("capture.record_extra"), True)
+        text = self.rpc("tools/call", {"name": "get_settings", "arguments": {}})["result"]["content"][0]["text"]
+        self.assertIn('"resolution": "720p"', text)
+        self.assertIn('"render_in_game": true', text)
+        bad = self.rpc("tools/call", {"name": "update_settings", "arguments": {"resolution": "4k"}})
+        self.assertTrue(bad["result"]["isError"])
         from clipper import i18n
         i18n.set_language("en")
 

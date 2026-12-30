@@ -1,6 +1,6 @@
 """RoundReel: automatic Counter-Strike 2 highlight clipper + poster."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # Public app identity shown by Windows (window title, taskbar, notifications, shortcut).
 # Keep APP_USER_MODEL_ID stable: the desktop shortcut carries the same id so the taskbar

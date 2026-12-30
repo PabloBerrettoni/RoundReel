@@ -74,6 +74,17 @@ class HighlightTests(unittest.TestCase):
         self.assertGreaterEqual(c["end_offset"], 30.0)
         self.assertLessEqual(c["duration"], 30.0 + 1e-6)
 
+    def test_non_round_modes_group_by_time_gap(self):
+        # Deathmatch/community kills all share round 0; they must not merge into a giant clip.
+        base = 100.0
+        dm = [dict(kill(base + t, rnd=0, rk=i + 1), mode="deathmatch")
+              for i, t in enumerate((0.0, 4.0, 8.0, 30.0))]
+        groups = group_kills(dm, merge_gap=10.0)
+        self.assertEqual([len(g) for g in groups], [3, 1])
+        # A round-based mode still merges all kills of the same round across long gaps.
+        comp = [kill(base + t, rnd=3, rk=i + 1) for i, t in enumerate((0.0, 20.0, 50.0))]
+        self.assertEqual([len(g) for g in group_kills(comp, merge_gap=10.0)], [3])
+
     def test_split_kills_across_two_rounds_are_two_clips(self):
         ks = [kill(100.0, rnd=1, rk=1), kill(102.0, rnd=1, rk=2), kill(110.0, rnd=2, rk=1), kill(112.0, rnd=2, rk=2)]
         groups = group_kills(ks, merge_gap=10.0)
@@ -180,7 +191,7 @@ class MediaTests(unittest.TestCase):
         media.render_variant(self.cfg, recording=self.rec, prob=self.prob, start=2.0, duration=1.5,
                              fmt="horizontal", audio_mode="game", out_path=out)
         p = media.probe(self.cfg, out)
-        self.assertEqual((p["width"], p["height"]), (1280, 720))
+        self.assertEqual((p["width"], p["height"]), (1920, 1080))
         self.assertAlmostEqual(p["duration"], 1.5, delta=0.15)
         # audio should contain the 440Hz sine (mean volume not -inf)
         ff = media.ffmpeg_path(self.cfg)
@@ -251,6 +262,52 @@ class MediaTests(unittest.TestCase):
         # second segment must match its true source (880 Hz), not the first segment (440 Hz)
         self.assertGreater(corr(b, r), 0.9)
         self.assertLess(corr(a, b), 0.3)
+
+    def test_resolution_presets(self):
+        self.assertEqual(media.output_dims({"resolution": "1080p"}, "vertical"), (1080, 1920, "vertical"))
+        self.assertEqual(media.output_dims({"resolution": "1080p"}, "horizontal"), (1920, 1080, "horizontal"))
+        self.assertEqual(media.output_dims({"resolution": "720p"}, "vertical"), (720, 1280, "vertical"))
+        self.assertEqual(media.output_dims({"resolution": "720p"}, "horizontal"), (1280, 720, "horizontal"))
+        self.assertEqual(media.output_dims({"resolution": "480p"}, "vertical"), (480, 854, "vertical"))
+        self.assertEqual(media.output_dims({"resolution": "480p"}, "horizontal"), (854, 480, "horizontal"))
+        self.assertEqual(media.normalize_resolution("nope"), "1080p")
+        legacy = {"vertical_width": 540, "vertical_height": 960}
+        self.assertEqual(media.output_dims(legacy, "vertical"), (540, 960, "vertical"))
+
+    def test_mix_audio_keeps_microphone_with_ducking(self):
+        # Regression: with duck_game=true the mic filter label was reused for the sidechain
+        # and the mix, so ffmpeg dropped the mic and "Game + Microphone" clips had game only.
+        ff = media.ffmpeg_path(self.cfg)
+        rec = self.dir / "two_tones.mkv"
+        subprocess.run([ff, "-y", "-hide_banner", "-loglevel", "error",
+                        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+                        "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=2",
+                        "-map", "0:a", "-map", "1:a", "-c:a", "pcm_s16le", str(rec)], check=True)
+        graph, used = media.audio_graph(DEFAULTS["audio"], "mix", n_streams=2, has_music=False)
+        self.assertFalse(used)
+        self.assertIn("asplit", graph)
+        out = self.dir / "mix_tones.wav"
+        p = subprocess.run([ff, "-y", "-hide_banner", "-loglevel", "error", "-i", str(rec),
+                            "-filter_complex", graph, "-map", "[aout]", "-t", "1.0", str(out)],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr[-500:])
+        raw = subprocess.run([ff, "-v", "error", "-i", str(out), "-ac", "1", "-ar", "8000",
+                              "-f", "s16le", "-"], capture_output=True).stdout
+        import array
+        import math
+        a = array.array("h")
+        a.frombytes(raw[:len(raw) // 2 * 2])
+        a = a[1000:5000]
+
+        def energy(freq):
+            w = 2 * math.pi * freq / 8000.0
+            re = sum(x * math.cos(w * i) for i, x in enumerate(a))
+            im = sum(x * math.sin(w * i) for i, x in enumerate(a))
+            return (re * re + im * im) / max(1, len(a) * len(a))
+
+        e440, e880 = energy(440.0), energy(880.0)
+        self.assertGreater(e440, 0.0)
+        self.assertGreater(e880, e440 * 0.2)  # mic tone is really present in the mix
 
     def test_black_video_detection(self):
         ff = media.ffmpeg_path(self.cfg)

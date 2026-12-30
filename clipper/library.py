@@ -74,10 +74,14 @@ class Library:
         if not clips:
             return
         with self.lock:
+            existing = {c.get("id") for c in self.data["clips"]}
             for clip in reversed(clips):
+                if clip.get("id") in existing:
+                    continue
                 c = copy.deepcopy(clip)
                 c["status"] = compute_status(c)
                 self.data["clips"].insert(0, c)
+                existing.add(c.get("id"))
             self._save()
 
     def get_clip(self, clip_id: str) -> dict | None:

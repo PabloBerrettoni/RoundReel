@@ -4,7 +4,8 @@ Served by the existing dashboard HTTP server at POST /mcp. There is no extra
 background process, thread or polling loop: the module is imported lazily on the
 first MCP request and every request is handled on demand by the existing server.
 Heavy tools (render / publish / TikTok Studio) refuse to run while cs2.exe is
-running so gameplay/performance is never affected.
+running unless clips.render_in_game is enabled, so gameplay/performance is never
+affected by default.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from . import APP_NAME, __version__, obs_config
 from .ai_titles import generate_title
 from .config import media_path
 from .i18n import get_language, normalize_lang, set_language, t
-from .media import highlight_segments, output_dims
+from .media import RESOLUTIONS, highlight_segments, normalize_resolution as media_norm_resolution, output_dims
 from .tiktok_pc import open_tiktok_studio
 from .util import is_process_running, log
 
@@ -42,7 +43,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
     },
     {
         "name": "render_clip",
-        "description": "Queue rendering a clip variant (or return the existing rendered URL). Blocked while CS2 is running.",
+        "description": "Queue rendering a clip variant (or return the existing rendered URL). Blocked while CS2 is running unless render_in_game is enabled.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -94,7 +95,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
     },
     {
         "name": "publish_clip",
-        "description": "Queue publishing a clip to TikTok, Instagram or YouTube Shorts using configured API credentials. Ask the user before calling. Blocked while CS2 is running.",
+        "description": "Queue publishing a clip to TikTok, Instagram or YouTube Shorts using configured API credentials. Ask the user before calling. Blocked while CS2 is running unless render_in_game is enabled.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -110,7 +111,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
     },
     {
         "name": "open_tiktok_studio",
-        "description": "Render if needed, copy the caption, open TikTok Studio in the browser and reveal the clip in Explorer (no TikTok API needed). Ask the user before calling. Blocked while CS2 is running.",
+        "description": "Render if needed, copy the caption, open TikTok Studio in the browser and reveal the clip in Explorer (no TikTok API needed). Ask the user before calling. Blocked while CS2 is running unless render_in_game is enabled.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -125,12 +126,12 @@ TOOL_DEFS: list[dict[str, Any]] = [
     },
     {
         "name": "get_settings",
-        "description": "Get non-secret settings: language, microphone, storage limit, AI configuration flags, paths and platforms.",
+        "description": "Get non-secret settings: language, microphone, capture mode, clip resolution, in-game rendering, recording toggles, storage limit, AI configuration flags, paths and platforms.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "update_settings",
-        "description": "Update language (en/es/pt), microphone device id and/or clip storage limit (GB). Mic changes need OBS closed.",
+        "description": "Update language (en/es/pt), microphone device id, capture mode, clip resolution, render_in_game, recording toggles (record_community/record_extra) and/or clip storage limit (GB). Mic/capture changes need OBS closed.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -138,6 +139,10 @@ TOOL_DEFS: list[dict[str, Any]] = [
                 "mic_device_id": {"type": "string"},
                 "max_total_gb": {"type": "number", "minimum": 0, "maximum": 100000},
                 "capture_mode": {"type": "string", "enum": ["game", "window", "display"]},
+                "resolution": {"type": "string", "enum": ["1080p", "720p", "480p"]},
+                "render_in_game": {"type": "boolean"},
+                "record_community": {"type": "boolean"},
+                "record_extra": {"type": "boolean"},
             },
             "additionalProperties": False,
         },
@@ -169,6 +174,18 @@ class ToolError(Exception):
 
 def _cs2_running(ctx) -> bool:
     return is_process_running(str(ctx.cfg.get("capture.game_exe", "cs2.exe") or "cs2.exe"))
+
+
+def _render_in_game(ctx) -> bool:
+    val = ctx.cfg.get("clips.render_in_game", False)
+    if isinstance(val, str):
+        return val.strip().lower() in ("1", "true", "yes", "on")
+    return bool(val)
+
+
+def _render_blocked(ctx) -> bool:
+    """Rendering is blocked while CS2 runs unless clips.render_in_game is enabled."""
+    return _cs2_running(ctx) and not _render_in_game(ctx)
 
 
 def _clip_summary(c: dict, cfg) -> dict:
@@ -255,7 +272,8 @@ def _tool_get_status(ctx, args: dict) -> Any:
             "data_dir": str(cfg.data_dir),
         },
         "platforms": platforms,
-        "rendering_blocked_while_cs2_running": True,
+        "render_in_game": _render_in_game(ctx),
+        "rendering_blocked_while_cs2_running": _render_blocked(ctx),
     }
 
 
@@ -271,7 +289,7 @@ def _tool_list_clips(ctx, args: dict) -> Any:
 
 
 def _tool_render_clip(ctx, args: dict) -> Any:
-    if _cs2_running(ctx):
+    if _render_blocked(ctx):
         raise ToolError(t("api.cs2_running_render_blocked"))
     clip = _get_clip(ctx, args.get("id"))
     clip_id = clip["id"]
@@ -347,7 +365,7 @@ def _tool_generate_title(ctx, args: dict) -> Any:
 
 
 def _tool_publish_clip(ctx, args: dict) -> Any:
-    if _cs2_running(ctx):
+    if _render_blocked(ctx):
         raise ToolError(t("api.cs2_running_render_blocked"))
     clip = _get_clip(ctx, args.get("id"))
     clip_id = clip["id"]
@@ -378,7 +396,7 @@ def _tool_publish_clip(ctx, args: dict) -> Any:
 
 
 def _tool_open_tiktok_studio(ctx, args: dict) -> Any:
-    if _cs2_running(ctx):
+    if _render_blocked(ctx):
         raise ToolError(t("api.cs2_running_render_blocked"))
     clip = _get_clip(ctx, args.get("id"))
     clip_id = clip["id"]
@@ -422,6 +440,12 @@ def _settings_payload(ctx) -> dict:
         "mic_name": obs_config.mic_device_name(sel),
         "mics": obs_config.list_capture_devices(),
         "capture_mode": obs_config.normalize_capture_mode(cfg.get("obs.capture_mode", "game")),
+        "resolution": media_norm_resolution(cfg.get("clips.resolution", "1080p")),
+        "resolutions": ["1080p", "720p", "480p"],
+        "render_in_game": _render_in_game(ctx),
+        "record_community": bool(cfg.get("capture.record_community", False)),
+        "record_extra": bool(cfg.get("capture.record_extra", False)),
+        "clip_modes": list(cfg.get("capture.clip_modes", []) or []),
         "max_total_gb": float(cfg.get("clips.max_total_gb", 0) or 0),
         "media_dir": str(cfg.media_dir),
         "clips_dir": str(cfg.clips_dir),
@@ -469,9 +493,13 @@ def _tool_update_settings(ctx, args: dict) -> Any:
         cap = obs_config.normalize_capture_mode(args.get("capture_mode"))
         if str(args.get("capture_mode") or "").strip().lower() not in obs_config.CAPTURE_MODES:
             raise ToolError(t("api.invalid_capture"))
+        old_cap = obs_config.normalize_capture_mode(cfg.get("obs.capture_mode", "game"))
         cfg.set_override("obs.capture_mode", cap)
         changed["capture_mode"] = cap
-        if is_process_running("obs64.exe"):
+        if cap == old_cap:
+            mic_flags["capture_applied"] = False
+            mic_flags["capture_changed"] = False
+        elif is_process_running("obs64.exe"):
             mic_flags["capture_needs_obs_restart"] = True
         else:
             try:
@@ -488,9 +516,14 @@ def _tool_update_settings(ctx, args: dict) -> Any:
         mic = str(args.get("mic_device_id") or "").strip()
         if mic != obs_config.MIC_DEFAULT and not obs_config._MIC_ENDPOINT_RE.match(mic):
             raise ToolError(t("api.invalid_mic"))
-        cfg.set_override("obs.mic_device_id", mic or obs_config.MIC_DEFAULT)
+        old_mic = obs_config.resolve_mic_device_id(cfg)
+        new_mic = mic or obs_config.MIC_DEFAULT
+        cfg.set_override("obs.mic_device_id", new_mic)
         changed["mic_device_id"] = obs_config.resolve_mic_device_id(cfg)
-        if is_process_running("obs64.exe"):
+        if new_mic == old_mic:
+            mic_flags["mic_applied"] = False
+            mic_flags["mic_changed"] = False
+        elif is_process_running("obs64.exe"):
             mic_flags["mic_needs_obs_restart"] = True
             mic_flags["mic_applied"] = False
         else:
@@ -504,6 +537,27 @@ def _tool_update_settings(ctx, args: dict) -> Any:
             except Exception as e:
                 mic_flags["mic_applied"] = False
                 mic_flags["mic_error"] = str(e)
+    if "resolution" in args:
+        res = str(args.get("resolution") or "").strip().lower()
+        if res not in RESOLUTIONS:
+            raise ToolError(t("api.invalid_resolution"))
+        cfg.set_override("clips.resolution", res)
+        changed["resolution"] = res
+    for key, cfg_key in (("render_in_game", "clips.render_in_game"),
+                         ("record_community", "capture.record_community"),
+                         ("record_extra", "capture.record_extra")):
+        if key in args:
+            raw = args.get(key)
+            if isinstance(raw, bool):
+                val = raw
+            elif isinstance(raw, (int, float)):
+                val = bool(raw)
+            elif isinstance(raw, str) and raw.strip().lower() in ("1", "true", "yes", "on", "0", "false", "no", "off"):
+                val = raw.strip().lower() in ("1", "true", "yes", "on")
+            else:
+                raise ToolError(f"{key} must be a boolean")
+            cfg.set_override(cfg_key, val)
+            changed[key] = val
     out = {"ok": True, "changed": changed, **mic_flags}
     out["settings"] = _settings_payload(ctx)
     return out

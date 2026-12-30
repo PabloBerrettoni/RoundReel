@@ -79,12 +79,13 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | Method & path | Body / notes |
 | --- | --- |
 | `GET /api/ping` | `{ok, app}` liveness. |
-| `GET /api/state` | Full state: `app`, `version`, `language`, `engine` (OBS/CS2/recording status + errors), `clips[]` (id, caption, variants, render_state, post_results…), `platforms`, `worker`, `quota`, `defaults`. |
+| `GET /api/state` | Full state: `app`, `version`, `language`, `capture_mode`, `resolution`, `render_in_game`, `record_community`, `record_extra`, `engine` (OBS/CS2/recording status + errors), `clips[]` (id, caption, variants, render_state, post_results…), `platforms`, `worker`, `quota`, `defaults`. |
 | `GET /api/i18n?lang=en\|es` | Locale messages (English default, Spanish available). |
 | `GET /api/mics` | Input devices (`devices[]` IDs/names, `selected`, `obs_running`). |
 | `GET /api/integrations` | Non-secret view of AI/TikTok/Instagram/YouTube config and platform status. **Never returns keys/secrets**, only booleans such as `has_key`, `has_secret`, `has_token`. |
 | `GET /api/update` | Checks latest GitHub release (cached in memory ~6 h, only on request): `{current, latest, update_available, html_url, download_url}`. |
-| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, capture_mode: "game"\|"window"\|"display", language: "en"\|"es"\|"pt"}`. Mic/capture changes apply immediately if OBS is closed; otherwise response flags `mic_needs_obs_restart` / `capture_needs_obs_restart: true` → tell user to close OBS and relaunch app. |
+| `POST /api/settings` | Any subset of `{max_total_gb: number, mic_device_id: "default"\|endpointId, capture_mode: "game"\|"window"\|"display", resolution: "1080p"\|"720p"\|"480p", render_in_game: bool, record_community: bool, record_extra: bool, language: "en"\|"es"\|"pt"}`. Mic/capture changes apply immediately if OBS is closed; otherwise response flags `mic_needs_obs_restart` / `capture_needs_obs_restart: true` → tell user to close OBS and relaunch app. Recording toggles apply live to incoming GSI payloads. |
+| `POST /api/clips/delete` | `{ids: string[]}`. Permanently deletes several clips + rendered files (used by multi-select/Supr/right-click). Confirm with user first. |
 | `POST /api/open_folder` | `{folder: "clips"\|"media"\|"sessions"\|"data"}` (default `clips`). Opens that folder in Windows Explorer. |
 | `POST /mcp` | Local MCP server (Streamable HTTP, stateless). See the MCP section below. |
 | `POST /api/integrations/ai` | `{api_base, model, api_key?, clear_key?}`. `api_base` empty or http(s); blank `api_key` keeps the stored key. Leave all empty to use the built-in local title generator. |
@@ -95,7 +96,7 @@ Base URL: `http://127.0.0.1:8765`. JSON in/out, no authentication (localhost onl
 | `POST /api/auth/youtube/complete` | `{redirect: "<full redirect URL or code>"}`. Exchanges Google's code for tokens and fetches the channel title. |
 | `GET /oauth/youtube/callback` | Browser landing page after Google consent; shows instructions to copy the full URL into the modal (keeps `code=...` in the address bar). |
 | `POST /api/update/open` | Opens the latest release/update URL in the browser. |
-| `POST /api/clip/{id}/preview` | `{format: "vertical"\|"horizontal", audio: "game"\|"mic"\|"mix"\|"mix_music", retry?}`. Returns `{ready, url}` if rendered, or queues rendering. **Blocked if CS2 is running** (returns error telling you to close CS2). Poll state until `variants["<format>:<audio>"].file` exists. |
+| `POST /api/clip/{id}/preview` | `{format: "vertical"\|"horizontal", audio: "game"\|"mic"\|"mix"\|"mix_music", retry?}`. Returns `{ready, url}` if rendered, or queues rendering. **Blocked if CS2 is running** (returns error telling you to close CS2 or enable `render_in_game`). Poll state until `variants["<format>:<audio>"].file` exists. |
 | `POST /api/clip/{id}/highlight` | `{enabled: true\|false}`. Toggles tight per-kill highlight cut; clears cached variants so next preview re-renders. Returns `highlight_cut`, `highlight_duration`. |
 | `POST /api/clip/{id}/caption` | `{caption}` (max 2200 chars). |
 | `POST /api/clip/{id}/ai_title` | `{current?, context?}`. Uses configured AI endpoint or built-in generator (in the current app language); returns `{caption, source: "api"\|"local"}`. |
@@ -158,7 +159,7 @@ Use the API for language, mic, quota, AI and credentials. For options not expose
 
 ### Local MCP server (Streamable HTTP)
 
-RoundReel also exposes a **stateless MCP server** directly from the existing local dashboard server at `http://127.0.0.1:8765/mcp` (POST JSON-RPC 2.0, `protocolVersion` 2024-11-05 / 2025-03-26 / 2025-06-18). It starts **no extra process or thread**, is lazy-imported on the first MCP request and does nothing while idle, so it costs zero resources during CS2 gameplay. Heavy tools (`render_clip`, `publish_clip`, `open_tiktok_studio`) return an error while `cs2.exe` is running.
+RoundReel also exposes a **stateless MCP server** directly from the existing local dashboard server at `http://127.0.0.1:8765/mcp` (POST JSON-RPC 2.0, `protocolVersion` 2024-11-05 / 2025-03-26 / 2025-06-18). It starts **no extra process or thread**, is lazy-imported on the first MCP request and does nothing while idle, so it costs zero resources during CS2 gameplay. Heavy tools (`render_clip`, `publish_clip`, `open_tiktok_studio`) return an error while `cs2.exe` is running unless `render_in_game` is enabled in settings.
 
 Tools: `get_status`, `list_clips`, `render_clip`, `toggle_highlight`, `set_caption`, `generate_title`, `publish_clip`, `open_tiktok_studio`, `get_settings`, `update_settings`, `configure_ai`.
 
@@ -186,9 +187,13 @@ python -m clipper auth tiktok|instagram ... # CLI alternatives for credentials
 
 ## Known limits / gotchas
 
-- Rendering is **blocked while CS2 is running** (to protect FPS); error tells the user to close CS2.
+- Rendering is **blocked while CS2 is running** by default (to protect FPS); error tells the user to close CS2 or enable `clips.render_in_game` (`render_in_game` in `/api/settings` or MCP `update_settings`). When enabled, `_cancel_auto_render` no longer aborts renders on CS2 start.
+- Recording categories: official modes (`capture.clip_modes`, default competitive/premier/faceit/scrimcomp2v2 = Wingman 2v2) on real `de_`/`cs_` maps are always recorded. `capture.record_extra` enables workshop/custom maps and arcade modes (Deathmatch, Casual, Arms Race, Gun Game, etc.); `capture.record_community` enables community/custom modes (mode not in the official list, e.g. `custom`, retakes). Both default `false` and apply live to incoming GSI payloads.
 - CS2 detection: if the Steam library isn't auto-discovered set `[capture] cs2_dir` in `config.toml` to the `game/csgo` folder (or its parent). The GSI config is also retried when `cs2.exe` is seen running.
 - Black clips / OBS crashes during capture: switch `capture_mode` (`POST /api/settings` or Settings → Video capture) to `"window"` or `"display"`. Black recordings are detected automatically and `capture_mode` falls back to `"display"` for the next session.
+- Clip resolution: `clips.resolution` is `"1080p"` (default), `"720p"` or `"480p"`; `media.output_dims` maps it to vertical 1080x1920/720x1280/480x854 and horizontal 1920x1080/1280x720/854x480. Existing variants with old dimensions re-render automatically on next preview/upload.
+- Live clips: while a session is recording, the engine enqueues a lightweight `live_clips` worker job about once per second (no encoding). The worker adds clip cards for completed rounds (round_end + post-roll written) with a single-frame thumbnail from the growing MKV; non-round modes wait merge_gap so time grouping is stable. Final `process_session` is idempotent and never duplicates or resurrects clips deleted live. Rendering a live clip still follows `render_in_game` (off by default blocks play/upload; thumbnails/cards still appear).
+- Microphone mix: when `duck_game` is true, `media.audio_graph` uses `asplit` so the mic signal goes to both `sidechaincompress` and `amix`; reusing one ffmpeg label silently dropped the mic from mixed clips.
 - `engine.capture_notice` in `/api/state` may contain a one-time user-facing warning (e.g. black video fallback).
 - A clip needs its original recording file in `Videos\RoundReel\sessions` (or configured `media_dir`); retention deletes old recordings.
 - TikTok public direct posting fails with `unaudited_client_can_only_post_to_private_accounts` until the app passes TikTok audit; use inbox mode or TikTok Studio PC.

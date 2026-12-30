@@ -757,7 +757,7 @@ def run_install(cfg: Config | None = None, force: bool = False) -> int:
     if ok_all:
         print("Listo ✅  Abrí «RoundReel» desde el Escritorio.")
         print("  • La app NO se ejecuta sola: se abre cuando hacés doble clic en el acceso directo.")
-        print("  • Mientras esté abierta, graba tus partidas de Competitive / Premier / FACEIT.")
+        print("  • Mientras esté abierta, graba tus partidas de Competitive / Premier / FACEIT / Wingman 2v2.")
         print("  • Para conectar TikTok / Instagram mirá SETUP-PLATAFORMAS.md")
     else:
         print("Terminó con algunos problemas ⚠ — revisá los mensajes de arriba.")
