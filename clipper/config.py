@@ -95,6 +95,10 @@ DEFAULTS: dict[str, Any] = {
     },
     "obs": {
         "enabled": True,
+        # true = RoundReel downloads and runs its own portable OBS with isolated config
+        # (no user OBS installation/settings required). false = use installed OBS (legacy).
+        "managed": True,
+        # Managed mode ignores this and points it to the portable OBS; legacy fallback uses it.
         "exe": r"C:\Program Files\obs-studio\bin\64bit\obs64.exe",
         "profile": "RoundReel",
         "collection": "RoundReel",

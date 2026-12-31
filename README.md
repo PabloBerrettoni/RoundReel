@@ -16,12 +16,11 @@ RoundReel automatically records your CS2 matches (Competitive, Premier, FACEIT a
 2. Requirements:
    - Windows 10/11 64-bit.
    - **Counter-Strike 2** (Steam).
-   - **OBS Studio** installed ([obsproject.com](https://obsproject.com)) — RoundReel uses your OBS installation and configures its own profile automatically.
+   - No OBS Studio installation needed: on first launch RoundReel downloads its own **portable OBS** (~230 MB, internet required once) into its own folder and runs it with isolated config. Your personal OBS installation/settings (if any) are not touched or required. Set `[obs] managed = false` in `config.toml` to use an installed OBS instead.
    - No Python, ffmpeg or installer needed: everything else is bundled in the `.exe`.
-3. **First run:** close OBS if it is open, then double-click `RoundReel.exe`.
-   - Detects OBS Studio and CS2 automatically.
-   - Creates its own OBS profile/scene (`RoundReel`) and enables the WebSocket server while OBS is closed. Your personal OBS profiles/scenes are untouched.
-   - Installs the Game State Integration config into CS2's `cfg` folder (`gamestate_integration_roundreel.cfg`).
+3. **First run:** double-click `RoundReel.exe`.
+   - Shows the portable OBS download/setup progress (usually under a minute) and downloads it automatically. Wait until it says "Portable OBS ready".
+   - Detects CS2 and installs the Game State Integration config into its `cfg` folder (`gamestate_integration_roundreel.cfg`).
    - If Windows SmartScreen warns that the `.exe` is unsigned, choose **More info → Run anyway** (the code is open source; you can build it yourself).
 4. Open CS2 and play a **Competitive**, **Premier**, **FACEIT** or **Wingman (2v2)** match. While RoundReel is open it records automatically (launches OBS with its dedicated profile and closes it when the match ends). Community servers, workshop maps, Deathmatch, Casual, Arms Race, Gun Game, etc. can be enabled with two toggles in Settings.
 5. Clips appear in the app **after each completed round** while you keep playing (the final round is added when the match ends). Select one (or several: **Shift+click** for a range, **Ctrl+click** to toggle) and:
@@ -66,6 +65,7 @@ The `.exe` is portable (a single file). Defaults:
 | --- | --- |
 | Settings, logs, library, tokens | `%LOCALAPPDATA%\RoundReel\data` |
 | Optional config file | `%LOCALAPPDATA%\RoundReel\config.toml` |
+| Managed portable OBS (downloaded automatically) | `%LOCALAPPDATA%\RoundReel\obs-portable` |
 | Match recordings | `Videos\RoundReel\sessions` |
 | Rendered clips + thumbnails | `Videos\RoundReel\clips` |
 
@@ -80,8 +80,8 @@ The `.exe` is portable (a single file). Defaults:
 
 ### Troubleshooting
 
-- **“OBS is open and the RoundReel profile is not configured yet”**: close OBS completely and reopen RoundReel once. OBS must be closed so RoundReel can write its profile/scene and enable WebSocket.
-- **OBS not found**: install it from [obsproject.com](https://obsproject.com); if installed in a custom path, set `[obs] exe = "..."` in `config.toml`.
+- **Portable OBS download fails**: RoundReel retries on the next launch and falls back to an installed OBS if available. Check your internet connection (GitHub) and free disk space (~600 MB extracted). For legacy mode with an installed OBS, set `[obs] managed = false` and optionally `exe = "..."` in `config.toml`.
+- **“OBS is open and the RoundReel profile is not configured yet”**: only relevant in legacy `managed = false` mode or if the managed OBS was left open with an incomplete config; close OBS completely and reopen RoundReel once.
 - **No game data / not recording**: restart CS2 after the first RoundReel run (CS2 reads the GSI config at startup). RoundReel verifies every 10 seconds (and immediately when CS2 starts) that `gamestate_integration_roundreel.cfg` points to its own port/token and repairs it automatically if it is missing or changed by another tool. If CS2 is open and no game data arrives for 12 seconds, RoundReel shows a red banner + Windows tray notification telling you to restart CS2; it never fails silently. Check that `gamestate_integration_roundreel.cfg` exists in `...\Counter-Strike Global Offensive\game\csgo\cfg\`. RoundReel searches Steam libraries (registry, `libraryfolders.vdf`, `appmanifest_730.acf`, fixed drives and the running `cs2.exe` path); if your CS2 is somewhere else, set `[capture] cs2_dir = "..."` in `config.toml` (an explicit `cs2_dir` is authoritative and never falls back to another install; isolated profiles with `ROUNDREEL_HOME` only touch CS2 when `cs2_dir` is set explicitly).
 - **Clips come out black**: OBS Game Capture failed to capture the game (common with fullscreen-exclusive, elevated CS2 or some GPU/driver combos). Open **Settings (⚙️) → Video capture** and choose **Window Capture** or **Display Capture**, close OBS and reopen RoundReel. RoundReel also detects a completely black recording and automatically switches to Display Capture for the next match.
 - **OBS keeps closing/restarting after each round**: fixed in v0.3.0 — CS2 sometimes sends GSI payloads without player stats and RoundReel was ending the session. Now the session stays alive; update via the update chip/release page if you use an older version.
@@ -94,6 +94,7 @@ The `.exe` is portable (a single file). Defaults:
 
 ## Features
 
+- Self-contained: RoundReel downloads and manages its own portable OBS with isolated config/scenes/WebSocket (no OBS installation or setup by the user). Existing personal OBS installs are ignored by default.
 - Automatic recording for valid matches (Competitive / Premier / FACEIT / Wingman 2v2 on real maps); optional Settings toggles for community servers and for workshop maps, Deathmatch, Casual, Arms Race, Gun Game, etc.
 - Kill detection via GSI (headshots, weapons, rounds, smoke, flashes, health) with one clip per round containing all its kills.
 - Separate game and microphone audio tracks, real mix with automatic ducking, optional background music.

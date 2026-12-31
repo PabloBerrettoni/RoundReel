@@ -412,5 +412,13 @@
   "alert.gsi_no_data_title": "RoundReel: CS2 is not sending game data",
   "alert.gsi_no_data": "CS2 is open but RoundReel is not receiving game data, so matches will NOT be recorded. Close CS2 completely (Exit) and open it again to reload the GSI config.",
   "alert.gsi_cfg_repaired": "The GSI config was outdated/missing and RoundReel repaired it automatically, but CS2 must be restarted to load it.",
-  "status.gsi_no_data": "CS2 open — no game data (restart CS2)"
+  "status.gsi_no_data": "CS2 open — no game data (restart CS2)",
+  "setup.obs_preparing": "Preparing portable OBS…",
+  "setup.obs_downloading": "Downloading portable OBS… {pct}%",
+  "setup.obs_extracting": "Extracting portable OBS…",
+  "setup.obs_configuring": "Configuring OBS…",
+  "setup.obs_ready": "Portable OBS ready",
+  "setup.obs_ready_notify": "Portable OBS is ready. RoundReel can now record matches.",
+  "setup.obs_download_failed": "Could not prepare portable OBS: {error}",
+  "setup.obs_fallback_system": "Could not download portable OBS ({error}); using the OBS installed on this PC instead."
 }

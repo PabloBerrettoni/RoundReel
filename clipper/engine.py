@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import media, obs_config
+from . import media, obs_config, obs_manager
 from .config import media_path
 from .events import GsiTracker
 from .i18n import t
@@ -70,6 +70,7 @@ class Engine:
         self.obs_started_by_us = False
         self.obs_state = "idle"
         self.obs_error: str | None = None
+        self.obs_setup: dict | None = None
 
         self._dump_gsi = os.environ.get("ROUNDREEL_DUMP_GSI") == "1" or os.environ.get("CS2CLIPPER_DUMP_GSI") == "1"
         self._dump_count = 0
@@ -159,6 +160,7 @@ class Engine:
             "session": rec,
             "obs_state": self.obs_state,
             "obs_error": self.obs_error,
+            "obs_setup": dict(self.obs_setup) if self.obs_setup else None,
             "gsi_error": self.gsi_error,
             "gsi_watchdog": self.gsi_watchdog,
             "capture_notice": self.capture_notice,
@@ -193,6 +195,11 @@ class Engine:
                 self._end_session("app_closed", _now())
             except Exception:
                 log.exception("finalizing session on shutdown")
+        if obs_manager.managed_enabled(self.cfg) and self.cfg.get("obs.close_after_session", True):
+            try:
+                obs_manager.kill_managed_obs(self.cfg)
+            except Exception:
+                log.debug("Could not close managed OBS on shutdown", exc_info=True)
 
     def _emit_alert(self, title: str, message: str) -> None:
         cb = self.alert_cb
@@ -287,6 +294,7 @@ class Engine:
             live = dict(self.live or {})
             last = self.last_gsi_at
             sess = dict(self.session) if self.session else None
+        setup_busy = bool(self.obs_setup and self.obs_setup.get("active"))
 
         if sess is None:
             fresh = last is not None and (now - last) <= 3.0
@@ -298,7 +306,7 @@ class Engine:
                         self.tracker.clear()
                         self.live = self.tracker.summary()
                         live = dict(self.live)
-            if cap.get("enabled", True):
+            if cap.get("enabled", True) and not setup_busy:
                 if always:
                     if self.cs2_running and now >= self._next_start_after:
                         self._start_session(now, live)
@@ -576,27 +584,39 @@ class Engine:
         if not exe.exists():
             self.obs_error = t("setup.obs_exe_not_found")
             return False
-        ws = obs_config.read_obs_ws_config()
+        managed = obs_manager.managed_enabled(self.cfg) and obs_manager.is_managed_obs_exe(self.cfg, exe)
         host = str(self.cfg.get("obs.ws_host", "127.0.0.1"))
-        port = int(ws.get("server_port") or self.cfg.get("obs.ws_port", 4455))
-        password = str(ws.get("server_password") or "")
+        ws = obs_config.read_obs_ws_config()
+        if managed:
+            obs_config.set_obs_config_dir(obs_manager.managed_obs_config_dir(self.cfg))
+            ws = obs_config.read_obs_ws_config()
 
-        already_running = is_process_running("obs64.exe")
+        already_running = (obs_manager.is_managed_obs_running(self.cfg) if managed
+                           else is_process_running("obs64.exe"))
         if not already_running:
             obs_config.clear_stale_sentinel()
+            if managed:
+                # OBS is not running: ensure a free isolated WebSocket port before launch.
+                obs_manager.ensure_managed_ws_config(self.cfg)
+                obs_config.set_obs_config_dir(obs_manager.managed_obs_config_dir(self.cfg))
+                ws = obs_config.read_obs_ws_config()
             profile = str(self.cfg.get("obs.profile", "RoundReel"))
             collection = str(self.cfg.get("obs.collection", "RoundReel"))
             args = [str(exe), "--profile", profile, "--collection", collection,
                     "--minimize-to-tray", "--disable-shutdown-check"]
+            if managed:
+                args += ["--portable", "--disable-updater"]
             try:
                 self.obs_proc = subprocess.Popen(args, cwd=str(exe.parent))
                 self.obs_started_by_us = True
-                log.info("Launched OBS (pid %s)", self.obs_proc.pid)
+                log.info("Launched %sOBS (pid %s)", "managed portable " if managed else "", self.obs_proc.pid)
             except Exception as e:
                 self.obs_error = t("engine.obs_open_failed", error=e)
                 return False
         else:
             self.obs_started_by_us = False
+        port = int(ws.get("server_port") or self.cfg.get("obs.ws_port", 4455))
+        password = str(ws.get("server_password") or "")
 
         timeout = float(self.cfg.get("obs.launch_timeout", 40.0))
         deadline = time.time() + timeout
@@ -866,8 +886,16 @@ class Engine:
             except Exception:
                 pass
             self.obs = None
-        if self.obs_started_by_us and self.cfg.get("obs.close_after_session", True):
+        managed = (obs_manager.managed_enabled(self.cfg)
+                   and obs_manager.is_managed_obs_exe(self.cfg, str(self.cfg.get("obs.exe", ""))))
+        close_after = bool(self.cfg.get("obs.close_after_session", True))
+        if self.obs_started_by_us and close_after:
             self._kill_our_obs()
+        elif managed and close_after:
+            try:
+                obs_manager.kill_managed_obs(self.cfg)
+            except Exception:
+                log.exception("Could not close managed OBS")
         elif self.obs_proc is not None and self.obs_proc.poll() is not None:
             self.obs_proc = None
             self.obs_started_by_us = False

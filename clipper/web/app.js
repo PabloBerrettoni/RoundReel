@@ -49,6 +49,7 @@
     pollFailures: 0,
     lastCaptureNotice: "",
     lastGsiWarning: "",
+    lastObsSetup: "",
   };
 
   // ------------------------------------------------------------------ //
@@ -220,6 +221,23 @@
     } else if (!gsiWarn) {
       S.lastGsiWarning = "";
     }
+    const obsSetup = st.engine && st.engine.obs_setup;
+    const obsBanner = $("#obsSetupBanner");
+    if (obsBanner) {
+      const showObs = !!(obsSetup && obsSetup.message && obsSetup.state !== "ready");
+      obsBanner.classList.toggle("hidden", !showObs);
+      obsBanner.classList.toggle("error", !!(obsSetup && obsSetup.state === "error"));
+      if (showObs) obsBanner.textContent = obsSetup.message;
+    }
+    if (obsSetup && obsSetup.message) {
+      const key = `${obsSetup.state}|${obsSetup.message}`;
+      if (key !== S.lastObsSetup) {
+        S.lastObsSetup = key;
+        if (["ready", "fallback", "error"].includes(obsSetup.state)) {
+          toast(obsSetup.message, obsSetup.state === "error" ? 12000 : 6000);
+        }
+      }
+    }
     S.initialized = true;
   }
 
@@ -249,6 +267,10 @@
       return setStatus("rec", t("status.recording", {
         map, ct: live.score_ct ?? 0, t: live.score_t ?? 0, round, kills: live.kills ?? 0,
       }));
+    }
+    const obsSetup = e.obs_setup;
+    if (obsSetup && obsSetup.active && obsSetup.message) {
+      return setStatus("busy", obsSetup.message, obsSetup.message);
     }
     if (e.obs_error) return setStatus("err", `OBS: ${e.obs_error}`, e.obs_error);
     if (e.gsi_error) return setStatus("err", `GSI: ${e.gsi_error}`, e.gsi_error);

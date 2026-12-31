@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import APP_NAME, __version__, obs_config
+from . import APP_NAME, __version__, obs_config, obs_manager
 from .ai_titles import _resolve_api_key, generate_title
 from .config import PROJECT_DIR, media_path
 from .i18n import get_language, messages as i18n_messages, normalize_lang, set_language, t
@@ -425,7 +425,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                 "devices": obs_config.list_capture_devices(),
                 "selected": selected,
                 "selected_name": obs_config.mic_device_name(selected),
-                "obs_running": is_process_running("obs64.exe"),
+                "obs_running": obs_manager.obs_is_running(self.ctx.cfg),
             })
         if path == "/api/state":
             force = (query.get("force_platforms", ["0"])[0] in ("1", "true"))
@@ -523,7 +523,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                     if new_mic == old_mic:
                         resp["mic_applied"] = False
                         resp["mic_changed"] = False
-                    elif is_process_running("obs64.exe"):
+                    elif obs_manager.obs_is_running(self.ctx.cfg):
                         resp["mic_needs_obs_restart"] = True
                         resp["mic_applied"] = False
                     else:
@@ -548,7 +548,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                     if cap == old_cap:
                         resp["capture_applied"] = False
                         resp["capture_changed"] = False
-                    elif is_process_running("obs64.exe"):
+                    elif obs_manager.obs_is_running(self.ctx.cfg):
                         resp["capture_needs_obs_restart"] = True
                         resp["capture_applied"] = False
                     else:

@@ -127,6 +127,13 @@ class Cs2ClipsApp:
                               on_show_window=self._on_show_window)
         if not self.dash.start():
             return False
+        try:
+            from . import obs_manager
+            if obs_manager.managed_enabled(cfg) and not obs_manager.managed_obs_ready(cfg):
+                self.engine.obs_setup = {"active": True, "state": "starting", "progress": 0,
+                                         "message": t("setup.obs_preparing")}
+        except Exception:
+            pass
         self.worker.start()
         self.worker.enqueue({"type": "quota"})
         self.engine.start()
@@ -167,6 +174,79 @@ class Cs2ClipsApp:
                 self.worker.enqueue({"type": "process_session", "session_id": sid})
             except Exception as e:
                 log.debug("Could not inspect session file %s: %s", f, e)
+
+    def start_managed_obs_setup(self) -> None:
+        """Download/configure the managed portable OBS in the background with UI progress."""
+        if self.engine is not None:
+            self.engine.obs_error = None
+            self.engine.obs_setup = {"active": True, "state": "starting", "progress": 0,
+                                     "message": t("setup.obs_preparing")}
+        threading.Thread(target=self._managed_obs_setup_worker, name="obs-setup",
+                         daemon=True).start()
+
+    def _set_obs_setup(self, state: str, progress: int, message: str, active: bool = True) -> None:
+        if self.engine is not None:
+            self.engine.obs_setup = {"active": bool(active), "state": state,
+                                     "progress": int(progress), "message": message}
+
+    def _managed_obs_setup_worker(self) -> None:
+        from . import obs_manager
+        from .installer import auto_prepare
+
+        last = [0.0]
+
+        def progress(done: int, total: int, phase: str) -> None:
+            now = time.time()
+            if phase == "downloading":
+                pct = int(done * 100 / total) if total else 0
+                if now - last[0] < 0.4 and pct < 100:
+                    return
+                last[0] = now
+                self._set_obs_setup("downloading", pct, t("setup.obs_downloading", pct=pct))
+            elif phase == "extracting":
+                if now - last[0] >= 0.4 or last[0] == 0.0:
+                    last[0] = now
+                    self._set_obs_setup("extracting", 100, t("setup.obs_extracting"))
+            elif phase == "configuring":
+                self._set_obs_setup("configuring", 100, t("setup.obs_configuring"))
+            elif phase == "connecting":
+                last[0] = now
+                self._set_obs_setup("downloading", 0, t("setup.obs_preparing"))
+
+        ok, msg = obs_manager.install_managed_obs(self.cfg, progress)
+        if ok:
+            self._set_obs_setup("configuring", 100, t("setup.obs_configuring"))
+            try:
+                res = auto_prepare(self.cfg)
+            except Exception as e:
+                log.exception("OBS setup after download failed")
+                res = {"obs_ok": False, "obs_warning": t("setup.obs_config_failed", error=e)}
+            if self.engine is not None:
+                self.engine.obs_error = res.get("obs_warning")
+            self._set_obs_setup("ready", 100, t("setup.obs_ready"), active=False)
+            self._alert_user(APP_NAME, t("setup.obs_ready_notify"))
+            log.info("Managed portable OBS ready: %s", msg)
+            return
+
+        log.warning("Managed OBS download/install failed: %s", msg)
+        # Fall back to a user-installed OBS if one exists (legacy config).
+        try:
+            res = auto_prepare(self.cfg, force_system_obs=True)
+        except Exception as e:
+            log.exception("Fallback auto_prepare failed")
+            res = {"obs_ok": False, "obs_warning": t("setup.obs_config_failed", error=e)}
+        if res.get("obs_ok"):
+            if self.engine is not None:
+                self.engine.obs_error = None
+            note = t("setup.obs_fallback_system", error=msg)
+            self._set_obs_setup("fallback", 0, note, active=False)
+            self._alert_user(APP_NAME, note)
+        else:
+            err = t("setup.obs_download_failed", error=msg)
+            if self.engine is not None:
+                self.engine.obs_error = err
+            self._set_obs_setup("error", 0, err, active=False)
+            self._alert_user(APP_NAME, err)
 
     def _alert_user(self, title: str, message: str) -> None:
         """Show a tray notification for critical warnings (e.g. GSI not arriving)."""
@@ -297,7 +377,9 @@ def run_app(open_window: bool = True) -> int:
             show_error_box(APP_NAME, msg)
         return 1
     if app.engine is not None:
-        if setup_result.get("obs_warning"):
+        if setup_result.get("obs_needs_download"):
+            app.start_managed_obs_setup()
+        elif setup_result.get("obs_warning"):
             app.engine.obs_error = setup_result["obs_warning"]
         if setup_result.get("gsi_warning"):
             app.engine.gsi_error = setup_result["gsi_warning"]

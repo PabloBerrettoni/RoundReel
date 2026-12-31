@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME, __version__, obs_config
+from . import APP_NAME, __version__, obs_config, obs_manager
 from .ai_titles import generate_title
 from .config import media_path
 from .i18n import get_language, normalize_lang, set_language, t
@@ -499,7 +499,7 @@ def _tool_update_settings(ctx, args: dict) -> Any:
         if cap == old_cap:
             mic_flags["capture_applied"] = False
             mic_flags["capture_changed"] = False
-        elif is_process_running("obs64.exe"):
+        elif obs_manager.obs_is_running(cfg):
             mic_flags["capture_needs_obs_restart"] = True
         else:
             try:
@@ -523,7 +523,7 @@ def _tool_update_settings(ctx, args: dict) -> Any:
         if new_mic == old_mic:
             mic_flags["mic_applied"] = False
             mic_flags["mic_changed"] = False
-        elif is_process_running("obs64.exe"):
+        elif obs_manager.obs_is_running(cfg):
             mic_flags["mic_needs_obs_restart"] = True
             mic_flags["mic_applied"] = False
         else:

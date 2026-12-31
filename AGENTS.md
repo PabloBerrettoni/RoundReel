@@ -14,7 +14,7 @@ If you are an AI agent asked to install, configure or use RoundReel on a user's 
 - Edit `config.toml` / `overrides.json` for advanced options (with the app closed).
 
 **A human (or an agent with real browser + OS control and the user's consent) is still needed to:**
-- Own/install Counter-Strike 2 and OBS Studio (RoundReel does **not** install OBS).
+- Own/install Counter-Strike 2. OBS Studio is **not** required anymore: RoundReel downloads and runs its own portable OBS with isolated config (legacy installed-OBS mode remains with `[obs] managed = false`).
 - Play CS2 matches (recording only happens while CS2 is playing and RoundReel is open).
 - Complete TikTok login/authorization in the browser and the Meta Graph API Explorer token flow.
 - Drag a clip into TikTok Studio if using `Open TikTok Studio (PC)` without the TikTok API.
@@ -28,7 +28,7 @@ If you are an AI agent asked to install, configure or use RoundReel on a user's 
 
 ## Requirements & launch
 
-- Windows 10/11 64-bit, CS2 installed, **OBS Studio installed** (close OBS before the first RoundReel launch so it can write its profile/scene and enable WebSocket).
+- Windows 10/11 64-bit, CS2 installed. No OBS Studio installation needed: first launch downloads the official portable OBS ZIP (~236 MB) into the managed folder (internet once; extracted ~600 MB). Legacy mode `[obs] managed = false` uses an installed OBS and requires OBS closed during setup.
 - Portable release: `RoundReel.exe` from https://github.com/PabloBerrettoni/RoundReel/releases (no Python/ffmpeg/installer needed).
 - Source checkout: `pip install -r requirements.txt`, place `ffmpeg.exe`/`ffprobe.exe` in `bin/`, then `python -m clipper app`.
 
@@ -55,18 +55,19 @@ Portable mode is active if `config.toml`, a `data\` folder, or `portable.flag` s
 | Optional config | `%LOCALAPPDATA%\RoundReel\config.toml` |
 | Recordings | `%USERPROFILE%\Videos\RoundReel\sessions` |
 | Rendered clips + thumbnails | `%USERPROFILE%\Videos\RoundReel\clips` |
+| Managed portable OBS (auto-downloaded, portable mode config inside) | `%LOCALAPPDATA%\RoundReel\obs-portable` |
 | Log | `<data>\logs\clipper.log` |
 
-Source checkout defaults to `<project>\data` and `config.toml` in the project root. Environment overrides: `ROUNDREEL_HOME` (runtime root) and `ROUNDREEL_DATA_DIR`.
+Source checkout defaults to `<project>\data` and `config.toml` in the project root (managed OBS still goes to `%LOCALAPPDATA%\RoundReel\obs-portable` to keep OneDrive clean). Environment overrides: `ROUNDREEL_HOME` (runtime root; managed OBS under `<home>\obs-portable`), `ROUNDREEL_DATA_DIR`, `ROUNDREEL_OBS_DIR` (explicit managed OBS folder).
 
 ### Automatic setup on app launch
 
 On launch RoundReel tries to:
-1. Find OBS Studio and save `obs.exe` in `data\overrides.json`.
+1. Prepare managed portable OBS (`obs.managed = true` default): if `bin\64bit\obs64.exe` is missing, a background thread downloads/extracts `OBS-Studio-*-Windows-x64.zip` (progress exposed as `engine.obs_setup` while `active: true`; session start is paused meanwhile). It writes `portable_mode.txt`, launches OBS with `--portable --disable-updater` from `bin\64bit`, and uses isolated config in `<obs-portable>\config\obs-studio` (WebSocket picks a free port starting at 4456; `obs_config.set_obs_config_dir()` redirects all config helpers). A user's own `obs64.exe` is ignored. On download failure it falls back to an installed OBS (`auto_prepare(force_system_obs=True)`, legacy `%APPDATA%\obs-studio`).
 2. Write the CS2 GSI config `...\Counter-Strike Global Offensive\game\csgo\cfg\gamestate_integration_roundreel.cfg`.
-3. Create its own OBS profile/scene (`RoundReel`) and enable OBS WebSocket, **only while OBS is closed**.
+3. Create its own OBS profile/scene (`RoundReel`) and enable OBS WebSocket. In legacy `obs.managed = false` mode this happens only while OBS is closed; in managed mode the isolated portable config is configured directly.
 
-If OBS is open when the app starts, `GET /api/state` shows the reason in `engine.obs_error` (or the log). Ask the user to close OBS completely and restart RoundReel. After the GSI config is first installed, CS2 must be restarted once to load it. Check status with:
+If legacy OBS is open when the app starts, `GET /api/state` shows the reason in `engine.obs_error` (or the log). Ask the user to close OBS completely and restart RoundReel. After the GSI config is first installed, CS2 must be restarted once to load it. Check status with:
 
 ```powershell
 (Invoke-RestMethod "http://127.0.0.1:8765/api/state").engine
@@ -201,6 +202,7 @@ python -m clipper auth tiktok|instagram ... # CLI alternatives for credentials
 - TikTok public direct posting fails with `unaudited_client_can_only_post_to_private_accounts` until the app passes TikTok audit; use inbox mode or TikTok Studio PC.
 - YouTube Shorts: use vertical 9:16 clips; uploads cost ~1600 of the default 10,000 daily YouTube Data API quota units (~6/day); unverified Google Cloud projects may be forced private by YouTube until audited/verified.
 - Instagram Graph API requires professional IG + linked Facebook Page + Meta app token; long-lived token refreshes while used.
-- OBS must be closed when RoundReel writes its profile/scene/WebSocket config; if OBS is open on first launch, ask the user to close it and restart RoundReel.
+- Managed portable OBS: fetched from `https://api.github.com/repos/obsproject/obs-studio/releases/latest` (first `OBS-Studio-*-Windows-x64.zip` asset; pinned fallback 33.1.0), extracted preserving `<obs>\config`, marker `portable_mode.txt`, launch args include `--portable --disable-updater`. `obs_config.set_obs_config_dir()` is process-global; reset to `None` in tests/legacy mode. Engine kills managed OBS after sessions/app shutdown by matching the full executable path (`obs_manager.managed_obs_pids`), never the user's OBS.
+- Legacy OBS mode (`[obs] managed = false`): OBS must be closed when RoundReel writes its profile/scene/WebSocket config; if OBS is open on first launch, ask the user to close it and restart RoundReel.
 - The local API is unauthenticated and localhost-only; do not expose port 8765/32123 to the network.
 - The app is a desktop GUI; there is no MCP server or cloud API. A remote web chatbot without shell/browser access cannot configure it.

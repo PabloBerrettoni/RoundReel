@@ -412,5 +412,13 @@
   "alert.gsi_no_data_title": "RoundReel: o CS2 não está enviando dados do jogo",
   "alert.gsi_no_data": "O CS2 está aberto mas o RoundReel não está recebendo dados do jogo, então as partidas NÃO serão gravadas. Feche o CS2 por completo (Sair) e abra-o novamente para recarregar a config GSI.",
   "alert.gsi_cfg_repaired": "A config GSI estava desatualizada/ausente e o RoundReel a reparou automaticamente, mas é preciso reiniciar o CS2 para carregá-la.",
-  "status.gsi_no_data": "CS2 aberto — sem dados do jogo (reinicie o CS2)"
+  "status.gsi_no_data": "CS2 aberto — sem dados do jogo (reinicie o CS2)",
+  "setup.obs_preparing": "Preparando OBS portátil…",
+  "setup.obs_downloading": "Baixando OBS portátil… {pct}%",
+  "setup.obs_extracting": "Extraindo OBS portátil…",
+  "setup.obs_configuring": "Configurando OBS…",
+  "setup.obs_ready": "OBS portátil pronto",
+  "setup.obs_ready_notify": "OBS portátil pronto. O RoundReel já pode gravar partidas.",
+  "setup.obs_download_failed": "Não foi possível preparar o OBS portátil: {error}",
+  "setup.obs_fallback_system": "Não foi possível baixar o OBS portátil ({error}); usando o OBS instalado neste PC."
 }

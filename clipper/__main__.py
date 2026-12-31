@@ -79,9 +79,13 @@ def cmd_status(cfg: Config) -> int:
 
 
 def cmd_doctor(cfg: Config) -> int:
-    from . import media, obs_config
+    from . import media, obs_config, obs_manager
     from .installer import GSI_FILENAME, find_cs2_csgo_dir
     ok = True
+    if obs_manager.managed_enabled(cfg):
+        obs_config.set_obs_config_dir(obs_manager.managed_obs_config_dir(cfg))
+    else:
+        obs_config.set_obs_config_dir(None)
     print(f"RoundReel {__version__} — diagnóstico\n")
     print(f"Python: {sys.version.split()[0]} ({sys.executable})")
     for mod in ("websocket", "requests", "PIL", "webview", "pystray"):
@@ -97,9 +101,15 @@ def cmd_doctor(cfg: Config) -> int:
     except Exception as e:
         print("ffmpeg/ffprobe:", e)
         ok = False
-    exe = Path(str(cfg.get("obs.exe", "")))
-    print("OBS exe:", exe, "OK" if exe.exists() else "NO ENCONTRADO")
-    ok = ok and exe.exists()
+    if obs_manager.managed_enabled(cfg):
+        exe = obs_manager.managed_obs_exe(cfg)
+        print("OBS portable administrado:", exe, "OK" if exe.exists() else "FALTA (se descarga al abrir la app)")
+        if not exe.exists():
+            ok = False
+    else:
+        exe = Path(str(cfg.get("obs.exe", "")))
+        print("OBS exe:", exe, "OK" if exe.exists() else "NO ENCONTRADO")
+        ok = ok and exe.exists()
     ws = obs_config.read_obs_ws_config()
     print(f"OBS WebSocket: habilitado={ws.get('server_enabled')} puerto={ws.get('server_port')} auth={ws.get('auth_required')}")
     prof = obs_config.obs_config_dir() / "basic" / "profiles" / str(cfg.get("obs.profile", "RoundReel")) / "basic.ini"

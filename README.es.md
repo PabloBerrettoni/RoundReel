@@ -16,12 +16,11 @@ RoundReel graba automáticamente tus partidas de CS2 (Competitive, Premier, FACE
 2. Requisitos:
    - Windows 10/11 de 64 bits.
    - **Counter-Strike 2** (Steam).
-   - **OBS Studio** instalado ([obsproject.com](https://obsproject.com)). RoundReel **no** instala OBS: usa el que ya tenés.
+   - **No hace falta instalar OBS Studio**: en el primer inicio RoundReel descarga su propio **OBS portable** (~230 MB, requiere internet una sola vez) en su propia carpeta y lo ejecuta con configuración aislada. Tu OBS personal (si lo tenés) no se toca ni hace falta. Si querés usar el OBS instalado, poné `[obs] managed = false` en `config.toml`.
    - No necesitás Python, ffmpeg ni instalar nada más: el `.exe` ya incluye todo.
-3. **Primera vez:** cerrá OBS si está abierto y hacé doble clic en `RoundReel.exe`.
-   - Detecta OBS Studio y CS2 automáticamente.
-   - Crea su propio perfil y escena de OBS (`RoundReel`) y habilita el servidor WebSocket mientras OBS está cerrado. No toca tus perfiles/escenas personales.
-   - Instala la config de Game State Integration en la carpeta `cfg` de CS2 (archivo `gamestate_integration_roundreel.cfg`).
+3. **Primera vez:** hacé doble clic en `RoundReel.exe`.
+   - Muestra el progreso de descarga/instalación del OBS portable (normalmente menos de un minuto) y lo descarga solo. Esperá a que diga "OBS portable listo".
+   - Detecta CS2 e instala la config de Game State Integration en su carpeta `cfg` (`gamestate_integration_roundreel.cfg`).
    - Si Windows SmartScreen avisa que el `.exe` no tiene firma, elegí **Más información → Ejecutar de todas formas** (el código es abierto, podés compilarlo vos mismo).
 4. Abrí CS2 y jugá una partida de **Competitive**, **Premier**, **FACEIT** o **Wingman (2v2)**. Mientras RoundReel esté abierto, graba solo: inicia OBS con su perfil dedicado y lo cierra al terminar la partida. Los servidores comunitarios, mapas workshop, Deathmatch, Casual, Arms Race, Gun Game, etc. se pueden activar con dos interruptores en Configuración.
 5. Los clips aparecen en la ventana **al terminar cada ronda** mientras seguís jugando (la ronda final se agrega cuando termina la partida). Seleccioná uno (o varios: **Shift+clic** para un rango, **Ctrl+clic** para alternar) y:
@@ -58,6 +57,7 @@ El `.exe` es portable (un solo archivo). Por defecto:
 | --- | --- |
 | Configuración, logs, biblioteca, tokens | `%LOCALAPPDATA%\RoundReel\data` |
 | Configuración opcional | `%LOCALAPPDATA%\RoundReel\config.toml` |
+| OBS portable administrado (se descarga solo) | `%LOCALAPPDATA%\RoundReel\obs-portable` |
 | Grabaciones de partidas | `Videos\RoundReel\sessions` |
 | Clips renderizados + miniaturas | `Videos\RoundReel\clips` |
 
@@ -72,8 +72,8 @@ El `.exe` es portable (un solo archivo). Por defecto:
 
 ### Si algo no arranca
 
-- **“OBS está abierto y falta configurar el perfil RoundReel”**: cerrá OBS por completo y reabrí RoundReel una vez. OBS tiene que estar cerrado para que RoundReel pueda escribir su perfil/escena y habilitar el WebSocket.
-- **No detecta OBS**: instalalo desde [obsproject.com](https://obsproject.com); si lo tenés en una ruta rara, poné el path en `config.toml` → `[obs] exe = "..."`.
+- **Falla la descarga de OBS portable**: RoundReel reintenta en el próximo inicio y, si hay un OBS instalado, lo usa como respaldo. Revisá internet (GitHub) y espacio libre (~600 MB extraídos). Para usar un OBS instalado en modo legacy: `[obs] managed = false` y opcionalmente `exe = "..."` en `config.toml`.
+- **“OBS está abierto y falta configurar el perfil RoundReel”**: solo aplica en modo legacy (`managed = false`) o si el OBS administrado quedó abierto con la config incompleta; cerrá OBS por completo y reabrí RoundReel una vez.
 - **No graba / no aparecen datos del juego**: reiniciá CS2 después de la primera ejecución de RoundReel (CS2 lee la config GSI al arrancar). RoundReel verifica cada 10 segundos (y al instante cuando arranca CS2) que `gamestate_integration_roundreel.cfg` apunte a su puerto/token y lo repara automáticamente si falta o si otra herramienta lo cambió. Si CS2 está abierto y no llegan datos del juego durante 12 segundos, RoundReel muestra un cartel rojo + notificación de Windows para reiniciar CS2; nunca falla en silencio. Verificá que `gamestate_integration_roundreel.cfg` esté en `...\Counter-Strike Global Offensive\game\csgo\cfg\`. RoundReel busca en las bibliotecas de Steam (registro, `libraryfolders.vdf`, `appmanifest_730.acf`, discos fijos y el proceso `cs2.exe` en ejecución); si tu CS2 está en otra ruta, poné `[capture] cs2_dir = "..."` en `config.toml` (un `cs2_dir` explícito es autoritativo y nunca cae a otra instalación; los perfiles aislados con `ROUNDREEL_HOME` solo tocan CS2 si `cs2_dir` está definido explícitamente).
 - **Los clips salen negros**: falló la Game Capture de OBS (común en pantalla completa exclusiva, CS2 como administrador o algunos drivers). Abrí **Configuración (⚙️) → Captura de video**, elegí **Captura de ventana** o **Captura de pantalla**, cerrá OBS y reabrí RoundReel. Además RoundReel detecta una grabación totalmente negra y cambia automáticamente a Captura de pantalla para la próxima partida.
 - **OBS se cierra/reinicia después de cada ronda**: corregido en v0.3.0 — CS2 a veces manda payloads GSI sin estadísticas del jugador y RoundReel terminaba la sesión. Ahora la sesión sigue viva; si tenés una versión anterior, actualizá desde el aviso de actualización o la página de releases.
@@ -86,6 +86,7 @@ El `.exe` es portable (un solo archivo). Por defecto:
 
 ## Qué hace
 
+- Autocontenido: RoundReel descarga y administra su propio OBS portable con config/escenas/WebSocket aislados (sin que el usuario instale ni configure OBS). Los OBS personales instalados se ignoran por defecto.
 - Grabación automática en partidas válidas (Competitive / Premier / FACEIT / Wingman 2v2 en mapas reales); interruptores opcionales en Configuración para servidores comunitarios y para mapas workshop, Deathmatch, Casual, Arms Race, Gun Game, etc.
 - Detecta kills con GSI (incluye headshots, armas, rondas, humo, flashes, vida) y arma un clip por ronda con todas las kills.
 - Audio del juego y del micrófono por separado, mezcla real con ducking automático y opción de música.

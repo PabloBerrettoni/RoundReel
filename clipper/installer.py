@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import obs_config
+from . import obs_config, obs_manager
 from .config import PROJECT_DIR, Config
 from .i18n import t
 from .util import atomic_write_text, ensure_dir, is_process_running, log, read_json
@@ -420,33 +420,66 @@ def _obs_exe_candidates(cfg: Config | None = None) -> list[Path]:
     return out
 
 
-def detect_obs_exe(cfg: Config | None = None) -> Path | None:
+def detect_system_obs_exe(cfg: Config | None = None) -> Path | None:
     found = _obs_exe_candidates(cfg)
     return found[0] if found else None
 
 
-def auto_prepare(cfg: Config) -> dict:
+def detect_obs_exe(cfg: Config | None = None) -> Path | None:
+    """Resolve OBS to use. Managed portable OBS wins unless obs.managed=false."""
+    if cfg is not None and obs_manager.managed_enabled(cfg):
+        mex = obs_manager.managed_obs_exe(cfg)
+        return mex if mex.is_file() else None
+    return detect_system_obs_exe(cfg)
+
+
+def obs_is_running(cfg: Config) -> bool:
+    """True if the OBS instance controlled by this app is running (managed or system)."""
+    return obs_manager.obs_is_running(cfg)
+
+
+def auto_prepare(cfg: Config, *, force_system_obs: bool = False) -> dict:
     """First-run setup done automatically by the app (no installer needed).
 
-    * Finds OBS Studio and saves its path.
+    * OBS: uses RoundReel's managed portable OBS (downloads/configures it) unless
+      obs.managed=false or force_system_obs=True (legacy fallback).
     * Writes CS2's GSI config (removes the legacy filename).
-    * Creates the RoundReel OBS profile/scene and enables OBS WebSocket while OBS is closed.
+    * Creates the RoundReel OBS profile/scene and enables WebSocket while OBS is closed.
     Never raises: returns messages + warnings so the UI/log can explain what is missing.
     """
-    result: dict = {"messages": [], "warnings": [], "obs_exe": None, "gsi_ok": False, "obs_ok": False}
-    # 1) OBS executable
-    exe = detect_obs_exe(cfg)
-    if exe:
-        result["obs_exe"] = str(exe)
+    result: dict = {"messages": [], "warnings": [], "obs_exe": None, "gsi_ok": False,
+                    "obs_ok": False, "obs_managed": False, "obs_needs_download": False}
+    # 1) OBS executable + isolated config dir
+    use_managed = obs_manager.managed_enabled(cfg) and not force_system_obs
+    exe: Path | None = None
+    if use_managed:
+        obs_config.set_obs_config_dir(obs_manager.managed_obs_config_dir(cfg))
+        mex = obs_manager.managed_obs_exe(cfg)
+        result["obs_managed"] = True
+        result["obs_exe"] = str(mex)
         try:
-            if str(cfg.get("obs.exe", "")) != str(exe):
-                cfg.set_override("obs.exe", str(exe))
+            if str(cfg.get("obs.exe", "")) != str(mex):
+                cfg.set_override("obs.exe", str(mex))
         except Exception:
             pass
+        if mex.is_file():
+            exe = mex
+        else:
+            result["obs_needs_download"] = True
     else:
-        msg = t("setup.obs_missing_install")
-        result["warnings"].append(msg)
-        result["obs_warning"] = msg
+        obs_config.set_obs_config_dir(None)
+        exe = detect_system_obs_exe(cfg)
+        if exe:
+            result["obs_exe"] = str(exe)
+            try:
+                if str(cfg.get("obs.exe", "")) != str(exe):
+                    cfg.set_override("obs.exe", str(exe))
+            except Exception:
+                pass
+        else:
+            msg = t("setup.obs_missing_install")
+            result["warnings"].append(msg)
+            result["obs_warning"] = msg
 
     # 2) CS2 GSI config
     ok, msg = install_gsi_cfg(cfg)
@@ -459,6 +492,7 @@ def auto_prepare(cfg: Config) -> dict:
 
     # 3) OBS profile/scene/WebSocket (only while OBS is closed)
     if exe:
+        managed_active = use_managed and obs_manager.is_managed_obs_exe(cfg, exe)
         profile = str(cfg.get("obs.profile", "RoundReel"))
         collection = str(cfg.get("obs.collection", "RoundReel"))
         base = obs_config.obs_config_dir() / "basic"
@@ -479,7 +513,16 @@ def auto_prepare(cfg: Config) -> dict:
                 pass
             return None
 
-        if is_process_running("obs64.exe"):
+        obs_running = obs_manager.is_managed_obs_running(cfg) if managed_active else is_process_running("obs64.exe")
+        if obs_running and managed_active:
+            mic_stale = scene_json.exists() and _scene_mic_id() != want_mic
+            scene_capture = obs_config.scene_capture_mode(cfg) if scene_json.exists() else None
+            capture_stale = scene_json.exists() and scene_capture != want_capture
+            if not (prof_ini.exists() and scene_json.exists() and ws_ok and not mic_stale and not capture_stale):
+                # Our own portable OBS is orphaned with incomplete config: restart it cleanly.
+                obs_manager.kill_managed_obs(cfg)
+                obs_running = False
+        if obs_running:
             mic_stale = scene_json.exists() and _scene_mic_id() != want_mic
             scene_capture = obs_config.scene_capture_mode(cfg) if scene_json.exists() else None
             capture_stale = scene_json.exists() and scene_capture != want_capture
@@ -497,14 +540,17 @@ def auto_prepare(cfg: Config) -> dict:
                 result["warnings"].append(result["obs_warning"])
         else:
             try:
-                ws_path = obs_config.obs_ws_config_path()
-                bak = ws_path.with_suffix(".json.bak")
-                if ws_path.exists() and not bak.exists():
-                    try:
-                        shutil.copyfile(ws_path, bak)
-                    except OSError:
-                        pass
-                obs_config.ensure_obs_ws_enabled()
+                if managed_active:
+                    obs_manager.ensure_managed_ws_config(cfg)
+                else:
+                    ws_path = obs_config.obs_ws_config_path()
+                    bak = ws_path.with_suffix(".json.bak")
+                    if ws_path.exists() and not bak.exists():
+                        try:
+                            shutil.copyfile(ws_path, bak)
+                        except OSError:
+                            pass
+                    obs_config.ensure_obs_ws_enabled()
                 # Also refresh the profile if media_dir changed (OBS records into cfg.sessions_dir).
                 need_force = False
                 if prof_ini.exists():
@@ -530,7 +576,8 @@ def auto_prepare(cfg: Config) -> dict:
                     result["messages"].append(msg)
                     log.info("auto-setup capture: %s", msg)
                 result["obs_ok"] = True
-                log.info("auto-setup OBS: %s", "; ".join(msgs))
+                log.info("auto-setup OBS%s: %s", " (managed)" if managed_active else "",
+                         "; ".join(msgs))
             except Exception as e:
                 result["obs_warning"] = t("setup.obs_config_failed", error=e)
                 result["warnings"].append(result["obs_warning"])
@@ -742,33 +789,53 @@ def run_install(cfg: Config | None = None, force: bool = False) -> int:
     print(f"• Grabaciones y clips: {cfg.media_dir}")
 
     # 4) OBS profile / scene / WebSocket
-    detected = detect_obs_exe(cfg)
-    exe = detected or Path(str(cfg.get("obs.exe", "")))
+    use_managed = obs_manager.managed_enabled(cfg)
+    if use_managed:
+        obs_config.set_obs_config_dir(obs_manager.managed_obs_config_dir(cfg))
+        if not obs_manager.managed_obs_ready(cfg):
+            print("? Descargando OBS portable para RoundReel?")
+            def _progress(done, total, phase):
+                if phase == "downloading" and total:
+                    pct = int(done * 100 / total)
+                    print(f"\r  {pct}%", end="", flush=True)
+            ok_dl, msg_dl = obs_manager.install_managed_obs(cfg, _progress)
+            print()
+            if not ok_dl:
+                print(f"  ! No se pudo descargar OBS portable: {msg_dl}")
+        exe = obs_manager.managed_obs_exe(cfg)
+        detected = exe if exe.is_file() else None
+        obs_running = obs_manager.is_managed_obs_running(cfg)
+    else:
+        obs_config.set_obs_config_dir(None)
+        detected = detect_system_obs_exe(cfg)
+        exe = detected or Path(str(cfg.get("obs.exe", "")))
+        obs_running = is_process_running("obs64.exe")
     if detected and str(detected) != str(cfg.get("obs.exe", "")):
         try:
             cfg.set_override("obs.exe", str(detected))
         except Exception:
             pass
     if not exe.exists():
-        print(f"  ✗ No encontré OBS Studio. Instalalo desde https://obsproject.com (busqué en {exe}).")
+        print(f"  ! No encontr? OBS portable ni OBS Studio instalado (busqu? en {exe}).")
         ok_all = False
-    elif is_process_running("obs64.exe"):
-        print("  ! OBS está abierto: cerralo y volvé a ejecutar la instalación para configurar el perfil y el WebSocket.")
+    elif obs_running:
+        print("  ! OBS est? abierto: cerralo y volv? a ejecutar la instalaci?n para configurar el perfil y el WebSocket.")
         ok_all = False
     else:
-        ws_path = obs_config.obs_ws_config_path()
-        if ws_path.exists() and not (obs_config.obs_config_dir() / "plugin_config" / "obs-websocket" / "config.json.bak").exists():
-            try:
-                shutil.copyfile(ws_path, ws_path.with_suffix(".json.bak"))
-            except Exception:
-                pass
-        ws = obs_config.ensure_obs_ws_enabled()
-        profile_dir = obs_config.obs_config_dir() / "basic" / "profiles" / str(cfg.get("obs.profile", "RoundReel"))
-        fresh = force or not (profile_dir / "basic.ini").exists()
+        if use_managed:
+            ws = obs_manager.ensure_managed_ws_config(cfg)
+        else:
+            ws_path = obs_config.obs_ws_config_path()
+            if ws_path.exists() and not (obs_config.obs_config_dir() / "plugin_config" / "obs-websocket" / "config.json.bak").exists():
+                try:
+                    shutil.copyfile(ws_path, ws_path.with_suffix(".json.bak"))
+                except Exception:
+                    pass
+            ws = obs_config.ensure_obs_ws_enabled()
         msgs = obs_config.install_obs_config(cfg, force=force)
         for m in msgs:
-            print("• " + m)
-        print(f"• OBS WebSocket habilitado en el puerto {ws.get('server_port', 4455)} (con contraseña)")
+            print("? " + m)
+        print(f"? OBS WebSocket habilitado en el puerto {ws.get('server_port', 4455)} (con contrase?a)")
 
     # 5) CS2 GSI config
     ok, msg = install_gsi_cfg(cfg)

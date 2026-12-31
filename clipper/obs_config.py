@@ -30,7 +30,21 @@ from .util import atomic_write_text, log, read_json
 PREV_VER = 553648131  # OBS config version tag (same as the user's existing files)
 
 
+_CONFIG_DIR_OVERRIDE: Path | None = None
+
+
+def set_obs_config_dir(path: str | Path | None) -> None:
+    """Point all OBS config helpers at a specific config dir (managed portable OBS).
+
+    None = the user's normal %APPDATA%\\obs-studio (legacy/system OBS mode).
+    """
+    global _CONFIG_DIR_OVERRIDE
+    _CONFIG_DIR_OVERRIDE = Path(path) if path else None
+
+
 def obs_config_dir() -> Path:
+    if _CONFIG_DIR_OVERRIDE is not None:
+        return _CONFIG_DIR_OVERRIDE
     appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(appdata) / "obs-studio"
 
