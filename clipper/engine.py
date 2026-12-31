@@ -78,6 +78,9 @@ class Engine:
         self._last_housekeeping = 0.0
         self._last_gsi_retry = 0.0
         self._last_gsi_cfg_check = 0.0
+        self._gsi_csgo_dir: Path | None = None
+        self._last_proc_check = 0.0
+        self._proc_checked = False
         self._last_live_clips_at = 0.0
         self._gsi_warned = False
         self.gsi_error: str | None = None
@@ -232,7 +235,12 @@ class Engine:
         with self.lock:
             # Pick up capture toggles changed live from Settings (Wingman/community/extra maps).
             self.tracker.capture_cfg = cap
-        self.cs2_running = is_process_running(str(cap.get("game_exe", "cs2.exe")))
+        # Process snapshot costs a few ms; once per second is plenty for start/stop/gameover
+        # logic and keeps the idle recorder overhead near zero during gameplay.
+        if (not self._proc_checked) or (now - self._last_proc_check >= 1.0):
+            self._proc_checked = True
+            self._last_proc_check = now
+            self.cs2_running = is_process_running(str(cap.get("game_exe", "cs2.exe")))
         if self.cs2_running and not self._cs2_was_running:
             # CS2 just launched: verify/repair the GSI config immediately.
             self._last_gsi_cfg_check = 0.0
@@ -253,9 +261,12 @@ class Engine:
         if now - self._last_gsi_cfg_check > 10.0:
             self._last_gsi_cfg_check = now
             try:
-                from .installer import gsi_cfg_current, install_gsi_cfg
-                if not gsi_cfg_current(self.cfg):
-                    ok, msg = install_gsi_cfg(self.cfg)
+                from .installer import gsi_cfg_current, install_gsi_cfg, find_cs2_csgo_dir
+                if self._gsi_csgo_dir is None:
+                    self._gsi_csgo_dir = find_cs2_csgo_dir(self.cfg)
+                csgo = self._gsi_csgo_dir
+                if csgo is not None and not gsi_cfg_current(self.cfg, csgo):
+                    ok, msg = install_gsi_cfg(self.cfg, csgo=csgo)
                     if ok:
                         self.gsi_error = None
                         self.gsi_install_pending = False
@@ -265,7 +276,11 @@ class Engine:
                             # tell the user to restart CS2 if data stops/is missing.
                             self._gsi_cfg_repaired_while_cs2 = True
                             log.warning("GSI config repaired while CS2 was running; restart CS2 to load it")
+                    else:
+                        # Cached path may have moved; rediscover on the next check.
+                        self._gsi_csgo_dir = None
             except Exception as e:
+                self._gsi_csgo_dir = None
                 log.debug("GSI config check failed: %s", e)
         self._check_gsi_watchdog(now)
         with self.lock:

@@ -81,11 +81,13 @@ class GsiWatchdogTests(unittest.TestCase):
     def test_tick_repairs_stale_gsi_config(self):
         eng = self.eng
         with patch("clipper.engine.is_process_running", return_value=False), \
+                patch("clipper.installer.find_cs2_csgo_dir", return_value=Path("C:/fake/csgo")), \
                 patch("clipper.installer.gsi_cfg_current", return_value=False), \
                 patch("clipper.installer.install_gsi_cfg", return_value=(True, "cfg-path")) as inst:
             eng.tick(20.0)
         inst.assert_called_once()
         self.assertFalse(eng.gsi_install_pending)
+        self.assertEqual(eng._gsi_csgo_dir, Path("C:/fake/csgo"))
 
 
 if __name__ == "__main__":

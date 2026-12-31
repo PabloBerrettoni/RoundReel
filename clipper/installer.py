@@ -298,9 +298,10 @@ def gsi_cfg_text(host: str = "127.0.0.1", port: int = 32123, token: str = "") ->
 '''
 
 
-def gsi_cfg_current(cfg: Config) -> bool:
+def gsi_cfg_current(cfg: Config, csgo: Path | None = None) -> bool:
     """True when the installed CS2 GSI config matches this app's host/port/token."""
-    csgo = find_cs2_csgo_dir(cfg)
+    if csgo is None:
+        csgo = find_cs2_csgo_dir(cfg)
     if csgo is None:
         return False
     target = csgo / "cfg" / GSI_FILENAME
@@ -313,8 +314,9 @@ def gsi_cfg_current(cfg: Config) -> bool:
         return False
 
 
-def install_gsi_cfg(cfg: Config) -> tuple[bool, str]:
-    csgo = find_cs2_csgo_dir(cfg)
+def install_gsi_cfg(cfg: Config, csgo: Path | None = None) -> tuple[bool, str]:
+    if csgo is None:
+        csgo = find_cs2_csgo_dir(cfg)
     if csgo is None:
         return False, t("setup.gsi_cs2_not_found")
     gsi = cfg.section("gsi")
